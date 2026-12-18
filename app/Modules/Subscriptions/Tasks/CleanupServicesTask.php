@@ -15,6 +15,7 @@ use App\Modules\Subscriptions\Models\Subscription;
 use App\Modules\Subscriptions\Models\TestAccount;
 use App\Modules\Subscriptions\Services\ProvisioningService;
 use App\Modules\Subscriptions\Services\ServiceCleanup;
+use App\Modules\Subscriptions\Services\TrialDeviceLedger;
 use App\Modules\Telegram\Reports\ShopReports;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Carbon;
@@ -29,7 +30,8 @@ use Psr\Log\LoggerInterface;
  * it stays —, without a word to its customer; a test's `test_accounts` row stays, so the quota still counts it. The ended
  * services (not the tests) a shop's run removed go to its report group in one report.
  *
- * Test claims a process left when it died before its test was made are given back. A panel out of reach or in backoff,
+ * Test claims a process left when it died before its test was made are given back, and so are the trial device
+ * ledger's (TrialDeviceLedger::releaseStale()), across every shop at once. A panel out of reach or in backoff,
  * or a service another change holds, is tried on a later run; one service that breaks is logged and stops no other.
  */
 final class CleanupServicesTask implements Task
@@ -39,6 +41,7 @@ final class CleanupServicesTask implements Task
 
     public function __construct(
         private readonly ServiceCleanup $cleanup,
+        private readonly TrialDeviceLedger $devices,
         private readonly ProvisioningService $provisioning,
         private readonly ShopReports $reports,
         private readonly Budget $budget,
@@ -49,6 +52,9 @@ final class CleanupServicesTask implements Task
     {
         $now = now();
         $until = $this->budget->deadline();
+        // The ledger is the installation's, not a shop's: its dead claims go once, before the shops' turns — a phone
+        // a dead process claimed is no shop's to give back, and no shop need have anything else due for it to happen.
+        $this->devices->releaseStale($now->copy()->subMinutes(self::STALE_CLAIM_MINUTES));
         // The shops with a service over, a test service or a test claim: each probe stops at the shop's first such row.
         $shops = Bot::query()
             ->whereExists(Subscription::over(Subscription::acrossShops(), $now)->whereColumn('subscriptions.bot_id', 'bots.id'))

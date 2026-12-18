@@ -10,6 +10,7 @@ use App\Modules\Providers\Exceptions\PanelFailedException;
 use App\Modules\Providers\Exceptions\ProviderException;
 use App\Modules\Providers\Services\ProviderErrorPresenter;
 use App\Modules\Store\Exceptions\ProgramOffException;
+use App\Modules\Subscriptions\DTO\DeviceClaim;
 use App\Modules\Subscriptions\Enums\TestRefusal;
 use App\Modules\Subscriptions\Exceptions\TestAccountRefusedException;
 use App\Modules\Subscriptions\Models\Subscription;
@@ -28,7 +29,9 @@ use Psr\Log\LoggerInterface;
  * and one taken. The quota is the bot's, counted together, and so is what the bot asks first (CustomerGates: a Telegram
  * account, their number — while the shop asks it before everything, or before a free test —, the shop's channels). The
  * screen shows the test it made, so nothing is sent in Telegram; a panel that fails is logged and said in a word,
- * nothing of the quota spent.
+ * nothing of the quota spent. A body that names a device (`device_id`, with `device_model` and `attestation` beside it —
+ * the app's way in) is held to the trial device ledger: one test a phone for good, whatever account asks; a body
+ * without one is the website's, and takes a test only while the shop does not require a device.
  */
 final class CustomerTestAccounts
 {
@@ -80,7 +83,7 @@ final class CustomerTestAccounts
     /**
      * Take a test on `server_id` (TestAccounts::issue()): the service made, read as CustomerSubscriptions::find() reads it.
      *
-     * @param array<string, mixed> $input {server_id}
+     * @param array<string, mixed> $input {server_id, device_id?, device_model?, attestation?}
      * @throws ProgramOffException 404 while the shop gives none
      * @throws ValidationException 422 on `server_id`: a server giving none now; on `status`: the bot's gates or the quota
      *                             refuse
@@ -95,7 +98,7 @@ final class CustomerTestAccounts
         }
         $serverId = Input::integerOf($input['server_id'] ?? null) ?? 0;
         try {
-            $test = $this->tests->issue($customer, $serverId);
+            $test = $this->tests->issue($customer, $serverId, self::deviceOf($input));
         } catch (TestAccountRefusedException $e) {
             throw $e->reason === TestRefusal::NoServer
                 ? ValidationException::on('server_id', self::SERVER_GIVES_NONE)
@@ -111,6 +114,23 @@ final class CustomerTestAccounts
         }
 
         return $this->subscriptions->find($customer, $test->id);
+    }
+
+    /**
+     * The phone the body names, where it names one: `device_id` with its `device_model` and the `attestation` the
+     * channel reports (DeviceClaim keeps only a known word of it). No `device_id`, or a blank one, is no device.
+     *
+     * @param array<string, mixed> $input
+     * @throws ValidationException 422 on a field that is not UTF-8
+     */
+    private static function deviceOf(array $input): ?DeviceClaim
+    {
+        $deviceId = Input::text($input, 'device_id');
+        if ($deviceId === '') {
+            return null;
+        }
+
+        return new DeviceClaim($deviceId, Input::text($input, 'device_model'), Input::text($input, 'attestation'));
     }
 
     /** @throws ProgramOffException while the shop gives no tests */

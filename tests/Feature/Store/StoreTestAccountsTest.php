@@ -9,8 +9,11 @@ use App\Modules\Store\Exceptions\ProgramOffException;
 use App\Modules\Store\Models\Website;
 use App\Modules\Store\Services\CustomerTestAccounts;
 use App\Modules\Subscriptions\Enums\TestRefusal;
+use App\Modules\Subscriptions\Enums\TrialDeviceStatus;
 use App\Modules\Subscriptions\Models\Subscription;
 use App\Modules\Subscriptions\Models\TestAccount;
+use App\Modules\Subscriptions\Models\TrialDevice;
+use App\Modules\Subscriptions\Models\TrialDeviceAttempt;
 use App\Modules\Users\Models\User;
 use App\Support\Traffic;
 use Illuminate\Support\Carbon;
@@ -135,6 +138,35 @@ final class StoreTestAccountsTest extends HttpTestCase
         self::assertSame([CustomerTestAccounts::NOT_MADE . 'سرور در دسترس نبود.'], $this->decode($response)['errors']['panel'] ?? null);
         self::assertSame(0, TestAccount::query()->count(), 'nothing of the quota spent');
         FakeProvider::$unreachable = false;
+    }
+
+    public function testADeviceNamedInTheBodyIsHeldToOneTestAPhone(): void
+    {
+        $body = ['server_id' => $this->server->id, 'device_id' => 'device-aaa', 'device_model' => 'Pixel 8', 'attestation' => 'play_integrity'];
+        self::assertSame(201, $this->postJson($this->storeApi($this->website, '/test-account'), $body)->getStatusCode());
+
+        $row = TrialDevice::query()->sole();
+        self::assertSame([TrialDeviceStatus::Issued, 'Pixel 8', 'play_integrity'], [$row->status, $row->device_model, $row->attestation]);
+        self::assertStringNotContainsString('device-aaa', (string) json_encode($row->getAttributes()), 'only its HMAC is kept');
+
+        // A fresh account on the same phone is refused in the refusal's words, and the try is recorded.
+        $reza = $this->customer(['telegram_id' => 7272, 'username' => 'reza']);
+        $this->bearer($this->customerSession($reza));
+        $this->assertRefusedUnder('status', TestRefusal::DeviceUsed->message(), $this->postJson($this->storeApi($this->website, '/test-account'), $body));
+        self::assertSame($reza->id, TrialDeviceAttempt::query()->sole()->user_id);
+        self::assertSame(1, TestAccount::query()->count());
+    }
+
+    public function testNoDeviceIsRefusedWhileTheShopRequiresOne(): void
+    {
+        $this->testsOn(['test_device_required' => true]);
+
+        $this->assertRefusedUnder('status', TestRefusal::DeviceRequired->message(), $this->postJson($this->storeApi($this->website, '/test-account'), ['server_id' => $this->server->id]));
+        self::assertSame(['offers' => [], 'refusal' => TestRefusal::DeviceRequired->message()], $this->decode($this->get($this->storeApi($this->website, '/test-account'))));
+        self::assertSame(0, TestAccount::query()->count());
+
+        $withDevice = ['server_id' => $this->server->id, 'device_id' => 'device-aaa'];
+        self::assertSame(201, $this->postJson($this->storeApi($this->website, '/test-account'), $withDevice)->getStatusCode(), 'the app\'s way in still gives one');
     }
 
     public function testNoneWhileTheShopGivesNone(): void

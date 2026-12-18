@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { STORAGE_KEYS } from '@/lib/storage'
 import { ThemeProvider, useTheme, useThemeSwitch } from '@/lib/theme'
 
-/** The panels' theme (lib/theme): dark unless the admin chose light — there is no "system" theme —, kept for the next visit. */
+/** The panels' theme (lib/theme): navy unless the admin chose another of the nine palettes — there is no "system" theme —, kept for the next visit. */
 
 afterEach(() => {
   document.documentElement.classList.remove('dark')
@@ -13,7 +13,7 @@ afterEach(() => {
 const themed = () => renderHook(() => useThemeSwitch(), { wrapper: ThemeProvider })
 
 describe('the theme', () => {
-  it('is dark until the admin chooses light', () => {
+  it('is navy until the admin chooses another palette', () => {
     const { result } = themed()
 
     expect(document.documentElement.classList.contains('dark')).toBe(true)
@@ -40,7 +40,7 @@ describe('the theme', () => {
     expect(localStorage.getItem(STORAGE_KEYS.theme)).toBe('light')
 
     act(() => result.current.toggle())
-    expect(localStorage.getItem(STORAGE_KEYS.theme)).toBe('dark')
+    expect(localStorage.getItem(STORAGE_KEYS.theme)).toBe('navy')
   })
 
   it('is the one chosen in the settings, chosen again or not', () => {
@@ -53,8 +53,8 @@ describe('the theme', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(false)
     expect(localStorage.getItem(STORAGE_KEYS.theme)).toBe('light')
 
-    act(() => result.current.choose('dark'))
+    act(() => result.current.choose('purple'))
     expect(document.documentElement.classList.contains('dark')).toBe(true)
-    expect(localStorage.getItem(STORAGE_KEYS.theme)).toBe('dark')
+    expect(localStorage.getItem(STORAGE_KEYS.theme)).toBe('navy')
   })
 })

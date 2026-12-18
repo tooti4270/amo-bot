@@ -13,6 +13,7 @@ use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\Services\PaymentActions;
 use App\Modules\Payments\Services\PaymentService;
 use App\Modules\Providers\Models\Server;
+use App\Modules\Referrals\Enums\CommissionStatus;
 use App\Modules\Referrals\Models\ReferralCommission;
 use App\Modules\Referrals\Services\ReferralService;
 use App\Modules\Telegram\Messages;
@@ -25,10 +26,11 @@ use App\Support\Money;
 use Tests\BotTestCase;
 
 /**
- * Referral commissions: the rate of money that came in (never a wallet purchase), credited once per payment and announced once,
- * the first-payment-only rule, one level only, taken back by a top-up's refund, whose money leaves the shop (refused once
- * spent, as the top-up is) — a purchase's refund, its money kept in the shop as wallet credit, leaves it —, never in the
- * payment's way when it fails.
+ * Referral commissions at their defaults (tiers off, no settlement period, every money in): the rate of money that
+ * came in (never a wallet purchase), credited once per payment and announced once, the first-payment-only rule, one
+ * level only, taken back by a top-up's refund, whose money leaves the shop (refused once spent, as the top-up is) —
+ * a purchase's refund, its money kept in the shop as wallet credit, leaves it —, never in the payment's way when it
+ * fails. The tiers, the settlement period and the purchase-and-renewal rule are ReferralTiersSettlementTest's.
  */
 final class ReferralCommissionTest extends BotTestCase
 {
@@ -184,7 +186,8 @@ final class ReferralCommissionTest extends BotTestCase
         self::assertSame(['12000.00', '0.00'], [$this->referrer->balance(), $this->friend->balance()], "its money went back out of the shop, and the top-up's 10,000 with it");
         $line = WalletTransaction::query()->where('user_id', $this->referrer->id)->latest('id')->firstOrFail();
         self::assertSame([sprintf(ReferralService::LINE_TAKEN_BACK, $topUp->id), '10000.00'], [$line->description, $line->amount], "its own line, without support's note to the customer");
-        self::assertFalse(ReferralCommission::query()->where('payment_id', $topUp->id)->exists(), 'no longer one of their earnings');
+        $reversed = ReferralCommission::query()->where('payment_id', $topUp->id)->firstOrFail();
+        self::assertSame(CommissionStatus::Reversed, $reversed->status, 'kept for the record, no longer one of their earnings');
         self::assertSame('12000.00', $this->service(ReferralService::class)->statsFor($this->referrer)['earned']);
         self::assertSame([self::text(BotText::ReferralCommissionTakenBack, ['commission' => Money::format('10000'), 'balance' => Messages::balance('12000.00')])], $this->telegram()->sentTo(self::CHAT), 'told as of a commission');
         self::assertTrue(ReferralCommission::query()->where('payment_id', $purchase->id)->exists(), "the purchase's stands");

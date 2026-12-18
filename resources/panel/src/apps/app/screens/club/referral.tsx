@@ -16,8 +16,9 @@ import { formatAmount, formatMoney, formatNumber, formatPercent } from '@/lib/fo
 
 /*
  * «دعوت دوستان»: the customer's invite link — copied, or sent to a chat through Telegram's share sheet — and its code;
- * the program's terms as the shop set them (the share of each payment, renewals', the first payment alone, the start
- * gift, the reward for every few buyers); and what their invitations brought them so far.
+ * the program's terms as the shop set them (the share they earn now — their tier's, and the next tier's distance —,
+ * renewals', the first payment alone, which payments earn, the settlement period and what still waits in it, the
+ * start gift, the reward for every few buyers); and what their invitations brought them so far.
  */
 
 /** A number the program counts: one of the stats card's equal columns, the number over its label. */
@@ -68,7 +69,7 @@ export default function ReferralScreen() {
         <h2 className="text-title font-bold">دوستانتان را دعوت کنید</h2>
         <p className="text-hint text-footnote">
           {program.enabled
-            ? `از ${program.first_only ? 'اولین پرداخت' : 'هر پرداخت'} دوستانی که با لینک شما بیایند، ${formatPercent(program.rate)} به کیف پول شما می‌آید.`
+            ? `از ${program.eligible === 'purchase_renewal' ? (program.first_only ? 'اولین خرید و تمدیدهای' : 'خرید و تمدید') : program.first_only ? 'اولین پرداخت' : 'هر پرداخت'} دوستانی که با لینک شما بیایند، ${formatPercent(program.rate)} سهم شماست.`
             : 'برنامه دعوت فعلا فعال نیست؛ تا وقتی خاموش است، پرداخت‌های دوستانتان سهمی برای شما ندارد.'}
         </p>
       </section>
@@ -92,8 +93,38 @@ export default function ReferralScreen() {
       </Section>
 
       {program.enabled && (
-        <Section title="شرایط" footer="سهم دعوت از پرداخت‌هایی است که پول تازه به فروشگاه می‌آورد، نه پرداخت از کیف پول.">
-          <Row icon={HandCoins} title="سهم شما از پرداخت‌ها" subtitle={program.first_only ? 'فقط اولین پرداخت هر دوست' : 'از هر پرداخت دوستان شما'} value={formatPercent(program.rate)} />
+        <Section
+          title="شرایط"
+          footer={
+            program.eligible === 'purchase_renewal'
+              ? 'سهم دعوت فقط از خرید و تمدید است، با هر روش پرداختی؛ شارژ کیف پول و اضافه‌ها سهمی ندارد.'
+              : 'سهم دعوت از پرداخت‌هایی است که پول تازه به فروشگاه می‌آورد، نه پرداخت از کیف پول.'
+          }
+        >
+          <Row
+            icon={HandCoins}
+            title="سهم شما از پرداخت‌ها"
+            subtitle={
+              program.eligible === 'purchase_renewal'
+                ? program.first_only
+                  ? 'فقط اولین خرید هر دوست؛ تمدیدها همیشه'
+                  : 'از خرید و تمدید دوستان شما'
+                : program.first_only
+                  ? 'فقط اولین پرداخت هر دوست'
+                  : 'از هر پرداخت دوستان شما'
+            }
+            value={formatPercent(program.rate)}
+          />
+          {program.next_tier_rate !== null && program.buyers_to_next_tier !== null && (
+            <Row
+              icon={UsersRound}
+              title="پله بعدی سهم شما"
+              subtitle={`تا حالا ${formatNumber(program.buyers)} نفر از دوستانتان خرید کرده‌اند؛ با ${formatNumber(program.buyers_to_next_tier)} خریدار دیگر`}
+              value={formatPercent(program.next_tier_rate)}
+            />
+          )}
+          {program.settlement_days > 0 && <Row icon={HandCoins} title="تسویه سهم دعوت" subtitle="سهم هر پرداخت این‌قدر در انتظار می‌ماند و بعد به کیف پولتان می‌آید" value={`${formatNumber(program.settlement_days)} روز`} />}
+          {Number(program.pending) > 0 && <Row icon={HandCoins} title="سهم در انتظار شما" value={formatMoney(program.pending)} />}
           {program.renewal_rate !== program.rate && <Row icon={RefreshCw} title="سهم از تمدیدها" value={program.renewal_rate > 0 ? formatPercent(program.renewal_rate) : 'ندارد'} />}
           {program.start_gift !== null && (
             <Row

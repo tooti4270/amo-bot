@@ -11,6 +11,7 @@ use App\Modules\Orders\Models\Order;
 use App\Modules\Payments\Drivers\Wallet\WalletGateway;
 use App\Modules\Payments\Enums\PaymentStatus;
 use App\Modules\Payments\Models\Payment;
+use App\Modules\Referrals\Enums\CommissionStatus;
 use App\Modules\Referrals\Models\ReferralCommission;
 use App\Modules\Subscriptions\Enums\ExtraKind;
 use App\Modules\Support\Enums\TicketStatus;
@@ -239,13 +240,14 @@ final class CustomerHistory implements GroupHandler
         }
 
         $buyers = Order::keptPurchases()->whereIn('user_id', $user->referrals()->select('id'))->distinct()->pluck('user_id')->map(intval(...))->all();
-        [, $earned] = Page::tally(ReferralCommission::query()->where('referrer_id', $user->id), 'commission');
+        [, $earned] = Page::tally(ReferralCommission::query()->where('referrer_id', $user->id)->where('status', CommissionStatus::Released->value), 'commission');
+        [, $pending] = Page::tally(ReferralCommission::query()->where('referrer_id', $user->id)->where('status', CommissionStatus::Pending->value), 'commission');
         $latest = $user->referrals()->orderByDesc('id')->limit(self::SHOWN)->get();
 
         return [
             ...$lines,
             sprintf('👥 زیرمجموعه: %s نفر · %s نفر خرید کرده', Persian::number($count), Persian::number(count($buyers))),
-            '💰 پورسانت دریافتی: ' . Money::format($earned),
+            '💰 پورسانت دریافتی: ' . Money::format($earned) . (Money::isPositive($pending) ? ' · ⏳ در انتظار تسویه: ' . Money::format($pending) : ''),
             '',
             ...$latest->map(static fn(User $referral): string => sprintf(
                 // Its words first: a name in Latin letters first would turn the row left to right.

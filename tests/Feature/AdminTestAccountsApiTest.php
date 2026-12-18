@@ -7,9 +7,12 @@ namespace Tests\Feature;
 use App\Modules\Bots\CurrentBot;
 use App\Modules\Orders\Enums\OrderStatus;
 use App\Modules\Providers\Models\Server;
+use App\Modules\Subscriptions\DTO\DeviceClaim;
 use App\Modules\Subscriptions\Enums\SubscriptionStatus;
+use App\Modules\Subscriptions\Enums\TrialDeviceStatus;
 use App\Modules\Subscriptions\Models\Subscription;
 use App\Modules\Subscriptions\Models\TestAccount;
+use App\Modules\Subscriptions\Models\TrialDevice;
 use App\Modules\Subscriptions\Services\ProvisioningService;
 use App\Modules\Subscriptions\Services\TestAccounts;
 use App\Modules\Users\Models\User;
@@ -75,6 +78,34 @@ final class AdminTestAccountsApiTest extends HttpTestCase
 
         self::assertSame(401, $this->get("/api/admin/servers/{$this->germany->id}/test-account")->getStatusCode());
         self::assertSame(404, $this->get("/api/agent/servers/{$this->germany->id}/test-account")->getStatusCode(), 'an agent has no such route');
+    }
+
+    public function testTheOwnerExceptingASpentPhoneLetsItTakeOneMoreTest(): void
+    {
+        $this->testsOn();
+        $ali = $this->customer(['username' => 'ali']);
+        $this->service(TestAccounts::class)->issue($ali, $this->germany->id, new DeviceClaim('device-aaa'));
+        $device = TrialDevice::query()->sole();
+
+        $blank = $this->postJson("/api/admin/tests/devices/{$device->id}/exception", ['reason' => '  ']);
+        self::assertSame(422, $blank->getStatusCode());
+        self::assertSame(['reason'], array_keys($this->decode($blank)['errors']));
+
+        $excepted = $this->postJson("/api/admin/tests/devices/{$device->id}/exception", ['reason' => 'گوشی دست دوم خریده']);
+        self::assertSame(200, $excepted->getStatusCode(), (string) $excepted->getBody());
+        $row = $this->decode($excepted)['device'];
+        self::assertSame([$device->id, 'exception', 'گوشی دست دوم خریده'], [$row['id'], $row['status'], $row['exception_reason']]);
+        self::assertNotNull($row['exception_by']);
+        self::assertNotNull($row['exception_at']);
+        self::assertSame(TrialDeviceStatus::Exception, $device->refresh()->status);
+
+        $again = $this->postJson("/api/admin/tests/devices/{$device->id}/exception", ['reason' => 'دوباره']);
+        self::assertSame(422, $again->getStatusCode(), 'a waiting exception is not excepted again');
+        self::assertSame(['status'], array_keys($this->decode($again)['errors']));
+
+        $_SESSION = [];
+        $this->loginAsAgent($this->agentBot());
+        self::assertSame(404, $this->postJson("/api/agent/tests/devices/{$device->id}/exception", ['reason' => 'x'])->getStatusCode(), 'an agent has no such route: the ledger is the installation\'s');
     }
 
     public function testTheTestsAreListedNewestFirstWithWhereEachStands(): void
@@ -269,6 +300,7 @@ final class AdminTestAccountsApiTest extends HttpTestCase
             'test_period_days' => '30',
             'test_daily_limit' => '1,000',
             'test_newcomers_only' => true,
+            'test_device_required' => true,
             'test_cleanup' => false,
             'test_cleanup_hours' => 0,
             'test_unused_days' => 0,
@@ -276,18 +308,19 @@ final class AdminTestAccountsApiTest extends HttpTestCase
 
         self::assertSame(200, $saved->getStatusCode(), (string) $saved->getBody());
         $settings = $this->decode($saved)['settings'];
-        self::assertSame([true, 2, 30, 1000, true, false, 0, 0], [
+        self::assertSame([true, 2, 30, 1000, true, true, false, 0, 0], [
             $settings['test_enabled'],
             $settings['test_per_user'],
             $settings['test_period_days'],
             $settings['test_daily_limit'],
             $settings['test_newcomers_only'],
+            $settings['test_device_required'],
             $settings['test_cleanup'],
             $settings['test_cleanup_hours'],
             $settings['test_unused_days'],
         ]);
 
-        $refused = $this->putJson('/api/admin/bot/settings/test_accounts', ['test_enabled' => true, 'test_per_user' => 0, 'test_period_days' => 366, 'test_daily_limit' => 0, 'test_newcomers_only' => false, 'test_cleanup' => true, 'test_cleanup_hours' => 721, 'test_unused_days' => 7]);
+        $refused = $this->putJson('/api/admin/bot/settings/test_accounts', ['test_enabled' => true, 'test_per_user' => 0, 'test_period_days' => 366, 'test_daily_limit' => 0, 'test_newcomers_only' => false, 'test_device_required' => false, 'test_cleanup' => true, 'test_cleanup_hours' => 721, 'test_unused_days' => 7]);
         self::assertSame(422, $refused->getStatusCode());
         self::assertSame(['test_per_user', 'test_period_days', 'test_cleanup_hours'], array_keys($this->decode($refused)['errors']));
     }

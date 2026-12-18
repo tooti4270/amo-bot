@@ -79,7 +79,12 @@ export function ReferralCard({ customer, referral }: { customer: UserRow; referr
               <span className="text-muted-foreground">هنوز کسی را نیاورده است</span>
             )}
           </Fact>
-          <Fact label="پورسانت">{Number(referral.earned) > 0 ? <span className="tabular">{formatMoney(referral.earned)}</span> : <Dash />}</Fact>
+          <Fact label="پورسانت دریافتی">{Number(referral.earned) > 0 ? <span className="tabular">{formatMoney(referral.earned)}</span> : <Dash />}</Fact>
+          {Number(referral.pending) > 0 && (
+            <Fact label="پورسانت در انتظار">
+              <span className="tabular">{formatMoney(referral.pending)}</span>
+            </Fact>
+          )}
         </FactList>
       </CardContent>
     </Card>

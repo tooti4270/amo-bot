@@ -10,7 +10,9 @@ use App\Modules\Catalog\Models\PlanCategory;
 use App\Modules\Catalog\Services\PlanCategoryService;
 use App\Modules\Discounts\DTO\AutomaticDiscounts;
 use App\Modules\Discounts\Services\Loyalty;
+use App\Modules\Orders\Enums\OrderType;
 use App\Modules\Orders\Services\Pricing;
+use App\Modules\Referrals\Enums\ReferralEligible;
 use App\Modules\Referrals\Services\ReferralService;
 use App\Modules\Referrals\Services\ReferralSettings;
 use App\Modules\Subscriptions\Models\Subscription;
@@ -29,6 +31,7 @@ use App\Modules\Telegram\Texts\Html;
 use App\Modules\Telegram\Texts\PremiumText;
 use App\Modules\Telegram\Update\CallbackData;
 use App\Modules\Users\Enums\WalletTransactionType;
+use App\Modules\Users\Models\User;
 use App\Modules\Users\Models\WalletTransaction;
 use App\Support\Money;
 use App\Support\Persian;
@@ -417,26 +420,47 @@ final class MenuHandler implements Handler
             return;
         }
 
-        ['referrals' => $referrals, 'earned' => $earned] = $this->referrals->statsFor($ctx->user);
+        $stats = $this->referrals->statsFor($ctx->user);
         $text = $this->texts->render(BotText::ReferralScreen, [
-            'terms' => $this->referralTerms(),
+            'terms' => $this->referralTerms($ctx->user, $stats),
             'link' => $link,
-            'referrals' => Persian::number($referrals),
-            'earned' => Money::format($earned),
+            'referrals' => Persian::number($stats['referrals']),
+            'earned' => Money::format($stats['earned']),
         ]);
 
         $share = InlineKeyboard::url($this->texts->get(BotText::ReferralShare), 'https://t.me/share/url?url=' . rawurlencode($link));
         $this->menu->screen($ctx, $text, InlineKeyboard::make()->row($share));
     }
 
-    /** The program's terms, a part each: the commission (and a renewal's, when it differs), the start gift and the plan reward. */
-    private function referralTerms(): Html
+    /**
+     * The program's terms, a part each: the commission at the percent this customer earns now (their tier's, while
+     * the tiers are on — and how many more buyers the next tier takes), a renewal's own when it differs, the
+     * settlement period and what of theirs still waits in it, the start gift and the plan reward.
+     *
+     * @param array{referrals: int, earned: string, pending: string, buyers: int, rate: int, next_tier_buyers: int|null, next_tier_rate: int|null, buyers_to_next_tier: int|null} $stats
+     */
+    private function referralTerms(User $user, array $stats): Html
     {
         $settings = $this->referralSettings;
-        $parts = [$this->texts->part($settings->firstOnly() ? BotText::ReferralTermsFirst : BotText::ReferralTermsEvery, ['rate' => AutomaticDiscounts::percent($settings->rate())])];
-        // With only the first payment earning, a renewal (never someone's first) needs no line of its own.
-        if (!$settings->firstOnly() && $settings->renewalRate() !== $settings->rate()) {
-            $parts[] = $settings->renewalRate() === 0 ? $this->texts->part(BotText::ReferralTermsNoRenewal) : $this->texts->part(BotText::ReferralTermsRenewal, ['rate' => AutomaticDiscounts::percent($settings->renewalRate())]);
+        $parts = [$this->texts->part($settings->firstOnly() ? BotText::ReferralTermsFirst : BotText::ReferralTermsEvery, ['rate' => AutomaticDiscounts::percent($stats['rate'])])];
+        if ($stats['next_tier_rate'] !== null && $stats['buyers_to_next_tier'] !== null) {
+            $parts[] = $this->texts->part(BotText::ReferralTermsTier, [
+                'buyers' => Persian::number($stats['buyers']),
+                'buyers_to_next' => Persian::number($stats['buyers_to_next_tier']),
+                'next_rate' => AutomaticDiscounts::percent($stats['next_tier_rate']),
+            ]);
+        }
+        // With only the first payment earning, a renewal (never someone's first) needs no line of its own — unless the
+        // purchase-and-renewal rule is on, where a renewal always earns. A renewal at the tier's own percent needs none.
+        $renewalRate = $this->referrals->rateFor($user, OrderType::Renewal);
+        if ((!$settings->firstOnly() || $settings->eligible() === ReferralEligible::PurchaseRenewal) && $renewalRate !== $stats['rate']) {
+            $parts[] = $renewalRate === 0 ? $this->texts->part(BotText::ReferralTermsNoRenewal) : $this->texts->part(BotText::ReferralTermsRenewal, ['rate' => AutomaticDiscounts::percent($renewalRate)]);
+        }
+        if ($settings->settlementDays() > 0) {
+            $parts[] = $this->texts->part(BotText::ReferralTermsSettlement, ['days' => Persian::number($settings->settlementDays())]);
+        }
+        if (Money::isPositive($stats['pending'])) {
+            $parts[] = $this->texts->part(BotText::ReferralTermsPending, ['commission' => Money::format($stats['pending'])]);
         }
 
         $you = $settings->startReferrer();

@@ -60,6 +60,9 @@ final class AccountMerger
         'subscriptions.user_id' => ['how' => 'move', 'as' => 'subscriptions'],
         // The tests both accounts took count against the one they become: a merge never gives a test back.
         'test_accounts.user_id' => ['how' => 'move', 'as' => 'test_accounts'],
+        // The phones both accounts spent stay spent under the one they become, and their refused tries with them.
+        'trial_device_ledger.user_id' => ['how' => 'move', 'as' => 'trial_devices'],
+        'trial_device_attempts.user_id' => ['how' => 'move', 'as' => 'trial_device_attempts'],
         'orders.user_id' => ['how' => 'move', 'as' => 'orders'],
         // A website request's key names one order a customer: a key both accounts used stays the survivor's.
         'request_keys.user_id' => ['how' => 'union', 'key' => 'key', 'as' => 'request_keys'],

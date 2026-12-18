@@ -109,6 +109,7 @@ final class AdminBotSettingsApiTest extends HttpTestCase
             'test_period_days' => 0,
             'test_daily_limit' => 0,
             'test_newcomers_only' => false,
+            'test_device_required' => false,
             'test_cleanup' => true,
             'test_cleanup_hours' => 24,
             'test_unused_days' => 7,
@@ -133,6 +134,16 @@ final class AdminBotSettingsApiTest extends HttpTestCase
             'referral_rate' => 10,
             'referral_renewal_rate' => 10,
             'referral_first_only' => false,
+            'referral_tiers_enabled' => false,
+            'referral_tier1_buyers' => 0,
+            'referral_tier1_rate' => 10,
+            'referral_tier2_buyers' => 5,
+            'referral_tier2_rate' => 14,
+            'referral_tier3_buyers' => 20,
+            'referral_tier3_rate' => 18,
+            'referral_tiers_on_renewal' => false,
+            'referral_settlement_days' => 0,
+            'referral_eligible' => 'all_money_in',
             'referral_start_referrer' => '0.00',
             'referral_start_invitee' => '0.00',
             'referral_start_when' => 'purchase',
@@ -480,6 +491,16 @@ final class AdminBotSettingsApiTest extends HttpTestCase
             'referral_rate' => '۱۵',
             'referral_renewal_rate' => '0',
             'referral_first_only' => true,
+            'referral_tiers_enabled' => true,
+            'referral_tier1_buyers' => '0',
+            'referral_tier1_rate' => '۱۰',
+            'referral_tier2_buyers' => '۵',
+            'referral_tier2_rate' => '۱۴',
+            'referral_tier3_buyers' => '۲۰',
+            'referral_tier3_rate' => '۱۸',
+            'referral_tiers_on_renewal' => true,
+            'referral_settlement_days' => '۷',
+            'referral_eligible' => 'purchase_renewal',
             'referral_start_referrer' => '۲۰٬۰۰۰',
             'referral_start_invitee' => 10000,
             'referral_start_when' => 'join',
@@ -494,7 +515,7 @@ final class AdminBotSettingsApiTest extends HttpTestCase
         self::assertSame(200, $response->getStatusCode(), (string) $response->getBody());
         $settings = $this->decode($response)['settings'];
         self::assertSame(
-            [true, 15, 0, true, '20000.00', '10000.00', 'join', 5, $plan->id, 0, 30, 40],
+            [true, 15, 0, true, true, 0, 10, 5, 14, 20, 18, true, 7, 'purchase_renewal', '20000.00', '10000.00', 'join', 5, $plan->id, 0, 30, 40],
             array_map(static fn(string $name): mixed => $settings[$name], array_keys($group)),
             'as the admin typed them, Persian digits and separators too',
         );
@@ -504,6 +525,9 @@ final class AdminBotSettingsApiTest extends HttpTestCase
             'referral_rate' => 0,
             'referral_renewal_rate' => 101,
             'referral_first_only' => 'sometimes',
+            'referral_tier2_buyers' => 25,
+            'referral_settlement_days' => 366,
+            'referral_eligible' => 'everything',
             'referral_start_referrer' => '-1',
             'referral_start_when' => 'tomorrow',
             'referral_reward_plan_id' => $otherShops->id,
@@ -514,6 +538,9 @@ final class AdminBotSettingsApiTest extends HttpTestCase
         self::assertSame(['درصد پورسانت باید عددی بین 1 تا 100 باشد.'], $errors['referral_rate']);
         self::assertSame(['درصد پورسانت تمدید باید عددی بین 0 تا 100 باشد.'], $errors['referral_renewal_rate']);
         self::assertSame([Validation::NOT_A_SWITCH], $errors['referral_first_only']);
+        self::assertSame(['خریداران پله سوم نمی‌تواند از خریداران پله دوم کمتر باشد.'], $errors['referral_tier3_buyers'], 'the tiers climb: a threshold below the one before it is refused');
+        self::assertSame(['دوره تسویه پورسانت باید عددی بین 0 تا 365 روز باشد.'], $errors['referral_settlement_days']);
+        self::assertArrayHasKey('referral_eligible', $errors);
         self::assertSame(['هدیه شروع معرف باید مبلغی بین ۰ تومان تا ۱۰٬۰۰۰٬۰۰۰ تومان باشد.'], $errors['referral_start_referrer']);
         self::assertArrayHasKey('referral_start_when', $errors);
         self::assertSame([PrizePlan::NOT_A_PLAN], $errors['referral_reward_plan_id'], "another shop's plan is none of this one's");

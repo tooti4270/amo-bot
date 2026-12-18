@@ -28,6 +28,7 @@
   - [Loyalty, cashback and draws](Loyalty-Cashback-And-Draws.md)
   - [Gift codes and the lucky wheel](Gift-Codes-And-Lucky-Wheel.md)
   - [Referrals](Referrals.md)
+  - [Zagros parity design](Zagros-Parity-Design.md)
   - [Agency](Agency.md)
   - [Broadcasts](Broadcasts.md)
   - [Report group](Telegram-Group.md)

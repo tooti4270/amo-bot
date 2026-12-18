@@ -19,6 +19,10 @@ enum TestRefusal: string
     case NoServer = 'no_server';
     /** The agent's shop sells nothing new now, free tests neither (Bot::sells()). */
     case Suspended = 'suspended';
+    /** This phone already had its free test, in some shop, on some account (Services\TrialDeviceLedger). */
+    case DeviceUsed = 'device_used';
+    /** The shop gives a free test only to a channel that brings a device — the app — and this one brought none. */
+    case DeviceRequired = 'device_required';
 
     public function message(): string
     {
@@ -29,6 +33,8 @@ enum TestRefusal: string
             self::DailyLimit => 'سقف اکانت‌های تست امروز پر شده است.',
             self::NoServer => 'فعلا سروری برای اکانت تست در دسترس نیست.',
             self::Suspended => 'فعلا اکانت تست داده نمی‌شود.',
+            self::DeviceUsed => 'این گوشی قبلاً تست رایگان گرفته است.',
+            self::DeviceRequired => 'تست رایگان فقط داخل اپ داده می‌شود.',
         };
     }
 }

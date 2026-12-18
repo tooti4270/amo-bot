@@ -2,7 +2,7 @@ import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert } from 'luc
 import { createPortal } from 'react-dom'
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 import { useTopModal } from '@/components/portal-container'
-import { useTheme } from '@/lib/theme'
+import { isDarkTheme, useTheme } from '@/lib/theme'
 
 /**
  * Toasts as the Console's: a floating card on the popover surface, the outcome shown by a coloured icon. Local change to
@@ -16,7 +16,7 @@ const Toaster = (props: ToasterProps) => {
 
   return createPortal(
     <Sonner
-      theme={theme}
+      theme={isDarkTheme(theme) ? 'dark' : 'light'}
       dir="rtl"
       className="toaster group"
       icons={{

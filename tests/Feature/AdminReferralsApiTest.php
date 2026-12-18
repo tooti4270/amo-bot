@@ -45,7 +45,7 @@ final class AdminReferralsApiTest extends HttpTestCase
 
         $summary = $this->decode($this->get('/api/admin/referrals'))['summary'];
 
-        self::assertSame(['enabled' => true, 'rate' => 10, 'renewal_rate' => 10, 'first_only' => false, 'referrers' => 2, 'referred' => 3, 'commissions' => 1, 'paid' => '10000.00', 'alerts' => 0], $summary);
+        self::assertSame(['enabled' => true, 'rate' => 10, 'renewal_rate' => 10, 'first_only' => false, 'tiers_enabled' => false, 'settlement_days' => 0, 'eligible' => 'all_money_in', 'referrers' => 2, 'referred' => 3, 'commissions' => 1, 'paid' => '10000.00', 'pending_commissions' => 0, 'pending' => '0.00', 'alerts' => 0], $summary);
     }
 
     public function testTheReferrersComeMostReferralsFirstWithWhatTheyEarned(): void

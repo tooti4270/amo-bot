@@ -2,6 +2,7 @@ import { Coins, Gift, Info, ShieldAlert, Trophy } from 'lucide-react'
 import { MenuButtonNotice } from '@/components/bot/menu-button-notice'
 import { useBotSettingsGroup, useHeldWhile } from '@/components/bot/settings/use-bot-settings-group'
 import { Callout } from '@/components/callout'
+import { Disclosure } from '@/components/disclosure'
 import { Field, FieldGroup, FormPart } from '@/components/field'
 import { MoneyField } from '@/components/money-field'
 import { PageTabs, type PageTab } from '@/components/page-tabs'
@@ -11,12 +12,18 @@ import { SwitchRow } from '@/components/switch-row'
 import { TextLink } from '@/components/text-link'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
-import type { BotReferralSettingsRequest, BotSettingsData, ReferralStartTrigger } from '@/lib/api-types'
+import type { BotReferralSettingsRequest, BotSettingsData, ReferralEligible, ReferralStartTrigger } from '@/lib/api-types'
 import { amountDraft, formatMoney, formatNumber, wholeNumberOf, wholeOf } from '@/lib/format'
 import { queryKeys } from '@/lib/query-keys'
 import { asNumbers } from '@/lib/use-form'
 
 /** When the start gift is paid: on the first purchase (the default — a made-up newcomer buys nothing), or as they join. */
+/** Which payments earn a commission: every money in (the long-standing rule), or purchases and renewals only. */
+const ELIGIBLE: PageTab<ReferralEligible>[] = [
+  { value: 'all_money_in', label: 'همه پول‌های واردشده' },
+  { value: 'purchase_renewal', label: 'فقط خرید و تمدید' },
+]
+
 const TRIGGERS: PageTab<ReferralStartTrigger>[] = [
   { value: 'purchase', label: 'با اولین خرید' },
   { value: 'join', label: 'با عضویت' },
@@ -32,6 +39,16 @@ function draftOf(settings: BotSettingsData) {
     referral_rate: String(settings.referral_rate),
     referral_renewal_rate: String(settings.referral_renewal_rate),
     referral_first_only: settings.referral_first_only,
+    referral_tiers_enabled: settings.referral_tiers_enabled,
+    referral_tier1_buyers: String(settings.referral_tier1_buyers),
+    referral_tier1_rate: String(settings.referral_tier1_rate),
+    referral_tier2_buyers: String(settings.referral_tier2_buyers),
+    referral_tier2_rate: String(settings.referral_tier2_rate),
+    referral_tier3_buyers: String(settings.referral_tier3_buyers),
+    referral_tier3_rate: String(settings.referral_tier3_rate),
+    referral_tiers_on_renewal: settings.referral_tiers_on_renewal,
+    referral_settlement_days: String(settings.referral_settlement_days),
+    referral_eligible: settings.referral_eligible,
     referral_start_referrer: amountDraft(settings.referral_start_referrer),
     referral_start_invitee: amountDraft(settings.referral_start_invitee),
     referral_start_when: settings.referral_start_when,
@@ -44,7 +61,8 @@ function draftOf(settings: BotSettingsData) {
 }
 
 /**
- * «زیرمجموعه‌گیری»: the program's switch and four parts — the commission (renewals at a rate of their own), the start gift
+ * «زیرمجموعه‌گیری»: the program's switch and four parts — the commission (renewals at a rate of their own; the tiers,
+ * the settlement period and which payments earn, folded in it), the start gift
  * both sides get («هدیه شروع»), the plan given every so many buying referrals («جایزه دعوت»), and the fake-referral alerts,
  * which hold the gifts back until support clears them on the referrals page.
  */
@@ -63,6 +81,7 @@ export function ReferralSection({ settings }: { settings: BotSettingsData }) {
   // Switched off, the program's numbers wait as they are kept — and the reward's plan while no count gives one; one
   // changed stays open, as the save still carries it.
   const held = useHeldWhile(!values.referral_enabled, group, saved)
+  const tiersHeld = useHeldWhile(!values.referral_enabled || !values.referral_tiers_enabled, group, saved)
   const planHeld = useHeldWhile(!values.referral_enabled || every === 0, group, saved)
 
   return (
@@ -102,11 +121,68 @@ export function ReferralSection({ settings }: { settings: BotSettingsData }) {
           </div>
           <SwitchRow
             label="فقط اولین پرداخت هر زیرمجموعه"
-            hint="روشن: فقط اولین پرداخت موفق هر زیرمجموعه پورسانت دارد. خاموش: هر پرداخت موفق او."
+            hint="روشن: فقط اولین پرداخت موفق هر زیرمجموعه پورسانت دارد — در حالت «فقط خرید و تمدید» یعنی اولین خرید، و تمدیدها همیشه پورسانت دارند. خاموش: هر پرداخت موفق او."
             checked={values.referral_first_only}
             onCheckedChange={(checked) => set('referral_first_only', checked)}
             error={error('referral_first_only')}
           />
+          <FieldGroup
+            label="پورسانت روی چه پرداخت‌هایی باشد"
+            error={error('referral_eligible')}
+            hint={
+              values.referral_eligible === 'purchase_renewal'
+                ? 'فقط خرید و تمدید پورسانت دارد، با هر روش پرداختی — از کیف پول هم. شارژ کیف پول و حجم/زمان/کاربر اضافه پورسانت ندارد.'
+                : 'هر پولی که واقعا واریز شود پورسانت دارد: خرید، تمدید، اضافه‌ها و شارژ کیف پول. خرید از کیف پول دوباره پورسانت ندارد، چون پولش هنگام شارژ حساب شده است.'
+            }
+          >
+            <PageTabs as="choice" size="sm" className="w-fit" aria-label="پورسانت روی چه پرداخت‌هایی باشد" value={values.referral_eligible} tabs={ELIGIBLE} onChange={(eligible) => set('referral_eligible', eligible)} />
+          </FieldGroup>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              id="referral_settlement_days"
+              label="دوره تسویه پورسانت (روز)"
+              error={error('referral_settlement_days')}
+              hint="پورسانت این‌قدر روز «در انتظار» می‌ماند و بعد به کیف پول معرف اضافه می‌شود؛ برگشت وجه در این مدت، پورسانت را بدون دست‌کاری کیف پول لغو می‌کند. 0 یعنی همان لحظه."
+            >
+              <Input dir="ltr" inputMode="numeric" value={values.referral_settlement_days} onChange={(e) => set('referral_settlement_days', e.target.value)} disabled={held('referral_settlement_days')} />
+            </Field>
+          </div>
+          <Disclosure label="پورسانت پلکانی" defaultOpen={settings.referral_tiers_enabled}>
+            <SwitchRow
+              label="پورسانت پلکانی فعال باشد"
+              hint="درصد پورسانت با تعداد زیرمجموعه‌های خریدار هر معرف بالا می‌رود و جای «درصد پورسانت» را می‌گیرد. خاموش که باشد، درصد ثابت بالا حساب می‌شود و پله‌ها سر جایشان می‌مانند."
+              checked={values.referral_tiers_enabled}
+              onCheckedChange={(checked) => set('referral_tiers_enabled', checked)}
+              error={error('referral_tiers_enabled')}
+            />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field id="referral_tier1_buyers" label="پله اول: از چند خریدار" error={error('referral_tier1_buyers')} hint="خریدار یعنی زیرمجموعه‌ای که خرید کرده و برگشت نخورده است">
+                <Input dir="ltr" inputMode="numeric" value={values.referral_tier1_buyers} onChange={(e) => set('referral_tier1_buyers', e.target.value)} disabled={tiersHeld('referral_tier1_buyers')} />
+              </Field>
+              <Field id="referral_tier1_rate" label="پله اول: درصد" error={error('referral_tier1_rate')} hint="درصد پورسانت از این تعداد خریدار">
+                <Input dir="ltr" inputMode="numeric" value={values.referral_tier1_rate} onChange={(e) => set('referral_tier1_rate', e.target.value)} disabled={tiersHeld('referral_tier1_rate')} />
+              </Field>
+              <Field id="referral_tier2_buyers" label="پله دوم: از چند خریدار" error={error('referral_tier2_buyers')} hint="کمتر از پله اول نمی‌شود">
+                <Input dir="ltr" inputMode="numeric" value={values.referral_tier2_buyers} onChange={(e) => set('referral_tier2_buyers', e.target.value)} disabled={tiersHeld('referral_tier2_buyers')} />
+              </Field>
+              <Field id="referral_tier2_rate" label="پله دوم: درصد" error={error('referral_tier2_rate')} hint="درصد پورسانت از این تعداد خریدار">
+                <Input dir="ltr" inputMode="numeric" value={values.referral_tier2_rate} onChange={(e) => set('referral_tier2_rate', e.target.value)} disabled={tiersHeld('referral_tier2_rate')} />
+              </Field>
+              <Field id="referral_tier3_buyers" label="پله سوم: از چند خریدار" error={error('referral_tier3_buyers')} hint="کمتر از پله دوم نمی‌شود">
+                <Input dir="ltr" inputMode="numeric" value={values.referral_tier3_buyers} onChange={(e) => set('referral_tier3_buyers', e.target.value)} disabled={tiersHeld('referral_tier3_buyers')} />
+              </Field>
+              <Field id="referral_tier3_rate" label="پله سوم: درصد" error={error('referral_tier3_rate')} hint="درصد پورسانت از این تعداد خریدار">
+                <Input dir="ltr" inputMode="numeric" value={values.referral_tier3_rate} onChange={(e) => set('referral_tier3_rate', e.target.value)} disabled={tiersHeld('referral_tier3_rate')} />
+              </Field>
+            </div>
+            <SwitchRow
+              label="پله روی تمدید هم اعمال شود"
+              hint="روشن: تمدید هم با درصد پله معرف حساب می‌شود. خاموش: تمدید «درصد پورسانت تمدید» خودش را دارد."
+              checked={values.referral_tiers_on_renewal}
+              onCheckedChange={(checked) => set('referral_tiers_on_renewal', checked)}
+              error={error('referral_tiers_on_renewal')}
+            />
+          </Disclosure>
         </FormPart>
 
         <FormPart
@@ -190,9 +266,9 @@ export function ReferralSection({ settings }: { settings: BotSettingsData }) {
         </FormPart>
 
         <Callout tone="info" icon={Info}>
-          پورسانت فقط از پولی حساب می‌شود که واقعا واریز شده است: پرداخت کارت به کارت یا درگاه، برای خرید، تمدید یا شارژ کیف پول. خرید از کیف پول دوباره پورسانت ندارد، چون پولش وقتی کیف پول شارژ شد
-          حساب شده است. برگشت وجه شارژ کیف پول، که پولش از فروشگاه بیرون می‌رود، پورسانتش را از کیف پول معرف پس می‌گیرد؛ اگر معرف آن را خرج کرده باشد، برگشت وجه انجام نمی‌شود. برگشت وجه خرید یا تمدید
-          به کیف پول مشتری است و پولش در فروشگاه می‌ماند، پس پورسانتش هم می‌ماند. زیرمجموعه‌ها، پورسانت‌ها و هشدارها در صفحه{' '}
+          در حالت «همه پول‌های واردشده» پورسانت از هر پولی حساب می‌شود که واقعا واریز شده است و خرید از کیف پول دوباره پورسانت ندارد؛ در حالت «فقط خرید و تمدید» همان خرید و تمدید، از کیف پول هم،
+          پورسانت دارد و شارژ و اضافه‌ها ندارد. پورسانتِ در دوره تسویه هنوز به کیف پول معرف نیامده و برگشت وجه در آن مدت لغوش می‌کند. بعد از تسویه، برگشت وجه شارژ کیف پول پورسانتش را از کیف پول
+          معرف پس می‌گیرد — و با دوره تسویه یا حالت «فقط خرید و تمدید»، برگشت وجه هر سفارشی —؛ اگر معرف آن را خرج کرده باشد، برگشت وجه انجام نمی‌شود. زیرمجموعه‌ها، پورسانت‌ها و هشدارها در صفحه{' '}
           <TextLink to="/referrals" inline className="font-medium">
             زیرمجموعه‌گیری
           </TextLink>{' '}

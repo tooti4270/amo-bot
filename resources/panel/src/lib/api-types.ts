@@ -542,8 +542,20 @@ export interface CustomerReferral {
   referrer: UserRef | null
   /** How many customers their link brought. */
   referrals: number
-  /** The total of the commissions credited to them, in Toman. A commission stays with whoever earned it, even if accounts were merged since. */
+  /** The total of the commissions released to them, in Toman. A commission stays with whoever earned it, even if accounts were merged since. */
   earned: string
+  /** The total of their commissions still in their settlement period, in Toman. */
+  pending: string
+  /** How many of their referrals bought something with a price and kept it. */
+  buyers: number
+  /** The percent a purchase earns them now: their tier's, while the tiers are on. */
+  rate: number
+  /** Buying referrals the next tier starts at; null while the tiers are off, or on the top tier. */
+  next_tier_buyers: number | null
+  /** The next tier's percent; null as `next_tier_buyers`. */
+  next_tier_rate: number | null
+  /** How many more buying referrals the next tier takes; null as `next_tier_buyers`. */
+  buyers_to_next_tier: number | null
 }
 
 /** A customer group («گروه»), in the admin's order. A broadcast can target one. */
@@ -6671,6 +6683,24 @@ export interface TestAccountsResponse {
   meta: PageMeta
 }
 
+/** Why a spent phone may take one more free test (`POST /api/admin/tests/devices/{id}/exception`). */
+export interface TrialDeviceExceptionRequest {
+  /** Kept on the ledger row with who allowed it. */
+  reason: string
+}
+
+export interface TrialDeviceExceptionResponse {
+  device: {
+    /** The ledger row. */
+    id: number
+    /** `exception` once allowed: the next claim takes the row up again. */
+    status: 'claimed' | 'issued' | 'exception'
+    exception_by: string | null
+    exception_reason: string | null
+    exception_at: string | null
+  }
+}
+
 /** A server with its test terms (`ServerTestAccount`), and whether it would give a test in this shop now. */
 export interface TestServerRow {
   id: number
@@ -7114,6 +7144,8 @@ export interface BotSettingsData {
   test_daily_limit: number
   /** Only customers who never bought a service with a price can take one. */
   test_newcomers_only: boolean
+  /** A free test needs a device: only a channel that brings one (the app, `POST /test-account` with `device_id`) gives a test, one a phone for good across every shop and account; the bot and the website refuse. Off by default: they give as they always did, and the device ledger holds only where a device came. */
+  test_device_required: boolean
   /** Tests that ended are removed from their panels by themselves (checked every 15 minutes by default, «زمان‌بندی کارها»). A removed test still counts in the quota. */
   test_cleanup: boolean
   /** How many hours an ended test is kept before it is removed; 0 at once. */
@@ -7161,6 +7193,25 @@ export interface BotSettingsData {
   referral_renewal_rate: number
   /** Only the first payment of each referred customer earns a commission. */
   referral_first_only: boolean
+  /** «پورسانت پلکانی»: the commission percent climbs with the referrer's buying referrals (the three tiers below) instead of `referral_rate`. Off by default; the tiers' sample thresholds and rates (10% below 5 buyers, 14% from 5, 18% from 20) only take effect while it is on. */
+  referral_tiers_enabled: boolean
+  /** Buying referrals the first tier starts at; 0 to 100000. */
+  referral_tier1_buyers: number
+  /** Percent, 0 to 100, from `referral_tier1_buyers` buyers. */
+  referral_tier1_rate: number
+  /** Buying referrals the second tier starts at; not below the first tier. */
+  referral_tier2_buyers: number
+  /** Percent, 0 to 100, from `referral_tier2_buyers` buyers. */
+  referral_tier2_rate: number
+  /** Buying referrals the third tier starts at; not below the second tier. */
+  referral_tier3_buyers: number
+  /** Percent, 0 to 100, from `referral_tier3_buyers` buyers. */
+  referral_tier3_rate: number
+  /** While the tiers are on, a renewal earns at the referrer's tier too, instead of `referral_renewal_rate`. */
+  referral_tiers_on_renewal: boolean
+  /** «دوره تسویه پورسانت»: days a commission waits pending before it reaches the referrer's wallet; 0 (the default) at once. A refund inside the wait cancels it without touching the wallet. */
+  referral_settlement_days: number
+  referral_eligible: ReferralEligible
   /** «هدیه شروع»: Toman added to the referrer's wallet for each new customer their link brings (0: none). */
   referral_start_referrer: string
   /** Toman added to the new customer's own wallet (0: none). */
@@ -7494,6 +7545,7 @@ export interface BotTestAccountsSettingsRequest {
   /** 0 to 100,000; 0 for no cap. */
   test_daily_limit: WholeNumberInput
   test_newcomers_only: boolean
+  test_device_required: boolean
   test_cleanup: boolean
   /** 0 to 720. */
   test_cleanup_hours: WholeNumberInput
@@ -7763,6 +7815,23 @@ export interface BotReferralSettingsRequest {
   /** Percent, 0 to 100: what a renewal earns instead of `referral_rate`. */
   referral_renewal_rate: WholeNumberInput
   referral_first_only: boolean
+  referral_tiers_enabled: boolean
+  /** 0 to 100000 buying referrals. */
+  referral_tier1_buyers: WholeNumberInput
+  /** Percent, 0 to 100. */
+  referral_tier1_rate: WholeNumberInput
+  /** 0 to 100000, not below `referral_tier1_buyers`. */
+  referral_tier2_buyers: WholeNumberInput
+  /** Percent, 0 to 100. */
+  referral_tier2_rate: WholeNumberInput
+  /** 0 to 100000, not below `referral_tier2_buyers`. */
+  referral_tier3_buyers: WholeNumberInput
+  /** Percent, 0 to 100. */
+  referral_tier3_rate: WholeNumberInput
+  referral_tiers_on_renewal: boolean
+  /** 0 to 365 days; 0 releases a commission at once. */
+  referral_settlement_days: WholeNumberInput
+  referral_eligible: ReferralEligible
   /** Whole Toman, 0 to 10,000,000. */
   referral_start_referrer: AmountInput
   /** Whole Toman, 0 to 10,000,000. */
@@ -7779,6 +7848,12 @@ export interface BotReferralSettingsRequest {
   /** 0 to 100000; 0 turns this alert off. */
   referral_alert_idle: WholeNumberInput
 }
+
+/** Which payments earn a referral commission: `all_money_in` (the default) — every payment that is not from the wallet, whatever it bought, a wallet purchase's money having been counted when the wallet was charged —, or `purchase_renewal` — only a purchase and a renewal earn, paid any way (the wallet too), and a top-up and the extras earn nothing. With `referral_first_only`, the second means the first purchase; a renewal always earns. */
+export type ReferralEligible = 'all_money_in' | 'purchase_renewal'
+
+/** Where a commission stands: `pending` while its settlement period runs, not in the wallet yet; `released` in the wallet; `reversed` taken back by its payment's refund — out of the wallet, or cancelled while pending — and counted in no earnings figure. */
+export type ReferralCommissionStatus = 'pending' | 'released' | 'reversed'
 
 /** When the referral start gift («هدیه شروع») is paid: when the new customer `join`s through the link, or when their first `purchase` is paid (by any method, but never a free service). */
 export type ReferralStartTrigger = 'join' | 'purchase'
@@ -7898,13 +7973,23 @@ export interface ReferralSummary {
   /** The rate for renewals, used instead of `rate`; 0: renewals earn nothing. */
   renewal_rate: number
   first_only: boolean
+  /** The commission percent climbs with buying referrals. */
+  tiers_enabled: boolean
+  /** Days a commission waits pending; 0 at once. */
+  settlement_days: number
+  eligible: ReferralEligible
   /** Customers whose link brought someone. */
   referrers: number
   /** Customers who joined through a link. */
   referred: number
+  /** Commissions released into wallets. */
   commissions: number
-  /** The total paid out, in Toman. */
+  /** The total released, in Toman. */
   paid: string
+  /** Commissions still in their settlement period. */
+  pending_commissions: number
+  /** The total still pending, in Toman. */
+  pending: string
   /** Open alerts on referrers (`GET /referrals/alerts`). Their start gifts and plan rewards are withheld until support clears each alert. */
   alerts: number
 }
@@ -7920,8 +8005,10 @@ export interface ReferrerRow {
   user: UserRef
   status: UserStatus
   referrals: number
-  /** The total of the commissions credited to them. */
+  /** The total of the commissions released to them. */
   earned: string
+  /** The total of their commissions still in their settlement period. */
+  pending: string
   last_referral_at: string | null
   /** Open alerts on them (0: none). Their start gifts and plan rewards are withheld meanwhile. */
   alerts: number
@@ -7934,12 +8021,14 @@ export interface InviteeRow {
   user: UserRef
   status: UserStatus
   referrer: UserRef | null
-  /** What this customer's payments earned their current referrer (the commissions credited to that referrer). */
+  /** What this customer's payments earned their current referrer and reached their wallet (the commissions released to that referrer). */
   earned: string
+  /** What this customer's payments earned their current referrer that still waits in its settlement period. */
+  pending: string
   joined_at: string | null
 }
 
-/** A referral commission paid out. */
+/** A referral commission, with where it stands. */
 export interface ReferralCommissionRow {
   id: number
   /** Who it was credited to, as recorded when it was earned. */
@@ -7956,6 +8045,11 @@ export interface ReferralCommissionRow {
   /** The percent in force at the time. */
   rate: number
   commission: string
+  status: ReferralCommissionStatus
+  /** When a pending commission may be released; null on rows from before the settlement period. */
+  available_at: string | null
+  /** When it reached the wallet; null while pending, and on rows from before the settlement period. */
+  released_at: string | null
   created_at: string | null
 }
 
@@ -9883,6 +9977,12 @@ export interface StoreTestAccountResponse {
 export interface StoreTestAccountRequest {
   /** One of `GET /test-account`'s offers. */
   server_id: number
+  /** The phone asking, as the app knows it: held to one free test a phone for good, across every shop and account (kept only as its HMAC). Absent is no device — the website —, which takes a test only while the shop does not require one (`test_device_required`). */
+  device_id?: string
+  /** The phone's model, for support, beside `device_id`. */
+  device_model?: string
+  /** What the channel reports of its attestation check of the phone, beside `device_id`; anything else is kept as `none`. The shop verifies no attestation itself. */
+  attestation?: 'play_integrity' | 'app_attest' | 'none' | 'failed'
 }
 
 /** A slice of the lucky wheel: its words and what kind of prize it is. */
@@ -10726,12 +10826,25 @@ export interface StoreGiftCodeResponse {
 export interface StoreReferralResponse {
   /** The program is on: each new customer their code brings earns them a share of that customer's payments. */
   enabled: boolean
-  /** The share, in percent. */
+  /** The share a purchase earns them now, in percent: their tier's, while the tiers are on. */
   rate: number
-  /** The share for renewals, in percent, used instead of `rate`; 0: renewals earn nothing. */
+  /** The share for renewals, in percent, used instead of `rate` unless the tiers cover renewals too; 0: renewals earn nothing. */
   renewal_rate: number
-  /** Only each referred customer's first payment earns a share. */
+  /** Only each referred customer's first payment earns a share (the first purchase, under `purchase_renewal`). */
   first_only: boolean
+  /** The share climbs with their buying referrals. */
+  tiers_enabled: boolean
+  /** How many of their referrals bought something with a price and kept it. */
+  buyers: number
+  /** Buying referrals the next tier starts at; null while the tiers are off, or on the top tier. */
+  next_tier_buyers: number | null
+  /** The next tier's percent; null as `next_tier_buyers`. */
+  next_tier_rate: number | null
+  /** How many more buying referrals the next tier takes; null as `next_tier_buyers`. */
+  buyers_to_next_tier: number | null
+  /** Days a commission waits pending before it reaches their wallet; 0 at once. */
+  settlement_days: number
+  eligible: ReferralEligible
   /** «هدیه شروع»: Toman added to their wallet for each new customer their code brings, and to the new customer's wallet, once per new customer. Null when there is none. Nothing is given while support has an open alert on their referrals. */
   start_gift: {
     /** Toman for their wallet ("0.00": nothing). */
@@ -10751,13 +10864,15 @@ export interface StoreReferralResponse {
   bot_link: string | null
   /** How many customers their code brought. */
   invited: number
-  /** The total of the commissions credited to them, in Toman. */
+  /** The total of the commissions released to them, in Toman. */
   earned: string
+  /** The total of their commissions still in their settlement period, in Toman. */
+  pending: string
   /** How many free services they got for their invitations («جایزه دعوت»). */
   rewards: number
 }
 
-/** The kind of notice; one for each message the bot sends a customer on its own. Payments: approved (the service delivered or the wallet charged, or the delivery failed and support will finish it), an online payment that came in once its order had closed (its money put in the wallet), one held for support once its order had closed — an answer support must check (not to pay again; never one opened under a merchant code or key changed since, nor one its gateway gives the money back on), receipt rejected, order cancelled by support, payment refunded to the wallet, wallet top-up refunded, payment reminder. «انتقال موجودی»: money they sent another customer from their wallet (kept here whichever door they used; in Telegram only when they sent it from the website), money another customer sent them. Services: switched off, back on, deleted, moved (with its new link), given away by support («انتقال سرویس», to its previous owner) or received from another customer (to its new one), given days or traffic; reminders («یادآوری») of a service ending soon or running low on traffic; auto-renewal («تمدید خودکار») done, short of money, or paid but not delivered. Referrals: a new customer joined through their link, a commission, a commission taken back (the wallet top-up that earned it refunded), a start gift («هدیه شروع», for the referrer or the new customer), a free service for invitations («جایزه دعوت»). Agency: request approved or rejected, agency changed or ended, the bot's traffic too low for an order. Account security: two-factor sign-in turned off (by support or by them) or on, a way in added or removed, a password set, another account merged into it, the second step locked after failed codes, emailed codes locked after failures (these go to every channel they have: Telegram and email). Tickets: support's answer, and closing. Rewards: moved up a loyalty tier («سطح وفاداری»), cashback earned («کش‌بک»), won the nightly draw («قرعه‌کشی شبانه»). Support: a message support wrote by hand («ارسال پیام»). */
+/** The kind of notice; one for each message the bot sends a customer on its own. Payments: approved (the service delivered or the wallet charged, or the delivery failed and support will finish it), an online payment that came in once its order had closed (its money put in the wallet), one held for support once its order had closed — an answer support must check (not to pay again; never one opened under a merchant code or key changed since, nor one its gateway gives the money back on), receipt rejected, order cancelled by support, payment refunded to the wallet, wallet top-up refunded, payment reminder. «انتقال موجودی»: money they sent another customer from their wallet (kept here whichever door they used; in Telegram only when they sent it from the website), money another customer sent them. Services: switched off, back on, deleted, moved (with its new link), given away by support («انتقال سرویس», to its previous owner) or received from another customer (to its new one), given days or traffic; reminders («یادآوری») of a service ending soon or running low on traffic; auto-renewal («تمدید خودکار») done, short of money, or paid but not delivered. Referrals: a new customer joined through their link, a commission landed in their wallet, a commission waiting out its settlement period, a commission taken back out of their wallet (the payment that earned it refunded), a waiting commission cancelled by its payment's refund, a start gift («هدیه شروع», for the referrer or the new customer), a free service for invitations («جایزه دعوت»). Agency: request approved or rejected, agency changed or ended, the bot's traffic too low for an order. Account security: two-factor sign-in turned off (by support or by them) or on, a way in added or removed, a password set, another account merged into it, the second step locked after failed codes, emailed codes locked after failures (these go to every channel they have: Telegram and email). Tickets: support's answer, and closing. Rewards: moved up a loyalty tier («سطح وفاداری»), cashback earned («کش‌بک»), won the nightly draw («قرعه‌کشی شبانه»). Support: a message support wrote by hand («ارسال پیام»). */
 export type StoreNoticeType =
   | 'payment_settled'
   | 'payment_credited'
@@ -10783,7 +10898,9 @@ export type StoreNoticeType =
   | 'renewal_failed'
   | 'referral_joined'
   | 'referral_commission'
+  | 'referral_commission_pending'
   | 'referral_commission_back'
+  | 'referral_commission_reversed'
   | 'referral_start_gift'
   | 'referral_reward'
   | 'agency_approved'
@@ -11061,6 +11178,8 @@ export type PanelWrite =
   | { method: 'PATCH'; path: `/servers/${number}/inbounds/${number}`; body: InboundSellableRequest; answer: InboundsResponse }
   /** Save a server's test terms. A test already given keeps the terms it got. */
   | { method: 'PUT'; path: `/servers/${number}/test-account`; body: ServerTestAccountRequest; answer: ServerTestAccountResponse }
+  /** An operator's exception in the trial device ledger (the owner's alone): a phone that already had its free test may take one more, with who allowed it and why kept on its row. A 422 on `reason` when none is given, on `status` when the phone's test was not issued. */
+  | { method: 'POST'; path: `/tests/devices/${number}/exception`; body: TrialDeviceExceptionRequest; answer: TrialDeviceExceptionResponse }
   /** Give days and traffic to the services on a server. */
   | { method: 'POST'; path: `/servers/${number}/grants`; body: ServerGrantRequest; answer: ServerGrantResponse }
   /** Apply a grant to the next few services. */

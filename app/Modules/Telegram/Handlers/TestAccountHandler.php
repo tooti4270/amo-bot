@@ -159,10 +159,12 @@ final class TestAccountHandler implements Handler
                 ? $this->texts->get(BotText::TestUsed)
                 : $this->texts->render(BotText::TestUsedUntil, ['next_test' => Persian::date($e->nextAt, withTime: true)]),
             TestRefusal::DailyLimit => $this->texts->get(BotText::TestDailyLimit),
+            TestRefusal::DeviceUsed => $this->texts->get(BotText::TestDeviceUsed),
+            TestRefusal::DeviceRequired => $this->texts->get(BotText::TestDeviceRequired),
             TestRefusal::NoServer => $this->texts->get(BotText::TestNoServer),
             TestRefusal::Suspended => $this->texts->get(BotText::SellingPaused),
         };
-        $buy = in_array($e->reason, [TestRefusal::NewcomersOnly, TestRefusal::Used, TestRefusal::DailyLimit], true)
+        $buy = in_array($e->reason, [TestRefusal::NewcomersOnly, TestRefusal::Used, TestRefusal::DailyLimit, TestRefusal::DeviceUsed], true)
             ? InlineKeyboard::make()->row(InlineKeyboard::callback($this->texts->get(BotText::TestBuyButton), MainMenu::PLANS, 'success'))
             : null;
 

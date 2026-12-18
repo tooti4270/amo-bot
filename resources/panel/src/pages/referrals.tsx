@@ -28,6 +28,7 @@ import type {
   ReferralAlertRow,
   ReferralAlertsResponse,
   ReferralCommissionSort,
+  ReferralCommissionStatus,
   ReferralCommissionsResponse,
   ReferralSummary,
   ReferralSummaryResponse,
@@ -52,7 +53,7 @@ const HEADERS: Record<Section, { title: string; description: string }> = {
   },
   commissions: {
     title: 'پورسانت‌ها',
-    description: 'پورسانت‌هایی که بابت پرداخت زیرمجموعه‌ها به کیف پول معرف‌ها اضافه شده، تازه‌ترین اول.',
+    description: 'پورسانت‌های بابت پرداخت زیرمجموعه‌ها، تازه‌ترین اول: آزادشده به کیف پول معرف، در انتظار تسویه، یا برگشت‌خورده با برگشت وجه.',
   },
   alerts: {
     title: 'هشدارها',
@@ -113,8 +114,20 @@ export function ReferralsPage() {
           <StatGrid label="آمار زیرمجموعه‌گیری">
             <StatCard label="معرف‌ها" value={summary && formatNumber(summary.referrers)} hint="مشتری‌هایی که لینکشان کسی را آورده" loading={read.isPending} />
             <StatCard label="زیرمجموعه‌ها" value={summary && formatNumber(summary.referred)} hint="مشتری‌هایی که با لینک دعوت آمده‌اند" loading={read.isPending} />
-            <StatCard label="پورسانت‌های پرداخت‌شده" value={summary && formatNumber(summary.commissions)} hint="هر کدام بابت یک پرداخت" loading={read.isPending} />
-            <StatCard label="جمع پورسانت‌ها" value={summary && formatAmount(summary.paid)} unit={MONEY_UNIT} hint={summary && commissionTerms(summary)} loading={read.isPending} />
+            <StatCard
+              label="جمع پورسانت آزادشده"
+              value={summary && formatAmount(summary.paid)}
+              unit={MONEY_UNIT}
+              hint={summary && `${formatNumber(summary.commissions)} پورسانت · ${commissionTerms(summary)}`}
+              loading={read.isPending}
+            />
+            <StatCard
+              label="جمع پورسانت در انتظار"
+              value={summary && formatAmount(summary.pending)}
+              unit={MONEY_UNIT}
+              hint={summary && (summary.settlement_days > 0 ? `${formatNumber(summary.pending_commissions)} پورسانت در دوره تسویه ${formatNumber(summary.settlement_days)} روزه` : 'دوره تسویه‌ای نیست؛ پورسانت همان لحظه آزاد می‌شود')}
+              loading={read.isPending}
+            />
           </StatGrid>
         </>
       )}
@@ -180,7 +193,12 @@ function ReferrersList() {
                     {formatNumber(row.referrals)} نفر<span className="sr-only">، زیرمجموعه‌های این معرف</span>
                   </TextLink>
                 </TableCell>
-                <TableCell className="tabular">{Number(row.earned) > 0 ? formatMoney(row.earned) : <Dash />}</TableCell>
+                <TableCell className="tabular">
+                  <div className="grid">
+                    <span>{Number(row.earned) > 0 ? formatMoney(row.earned) : <Dash />}</span>
+                    {Number(row.pending) > 0 && <span className="text-footnote text-muted-foreground">در انتظار: {formatMoney(row.pending)}</span>}
+                  </div>
+                </TableCell>
                 <TableCell className="hidden text-muted-foreground md:table-cell">{row.last_referral_at ? timeAgo(row.last_referral_at) : <Dash />}</TableCell>
               </TableRow>
             ))}
@@ -244,7 +262,12 @@ function InviteesList() {
                   )}
                 </TableCell>
                 <TableCell className="hidden md:table-cell">{row.referrer ? <UserIdentity user={row.referrer} to={userPage(row.referrer.id)} /> : <Dash />}</TableCell>
-                <TableCell className="tabular">{Number(row.earned) > 0 ? formatMoney(row.earned) : <Dash />}</TableCell>
+                <TableCell className="tabular">
+                  <div className="grid">
+                    <span>{Number(row.earned) > 0 ? formatMoney(row.earned) : <Dash />}</span>
+                    {Number(row.pending) > 0 && <span className="text-footnote text-muted-foreground">در انتظار: {formatMoney(row.pending)}</span>}
+                  </div>
+                </TableCell>
                 <TableCell className="hidden text-muted-foreground md:table-cell">{timeAgo(row.joined_at)}</TableCell>
               </TableRow>
             ))}
@@ -255,7 +278,7 @@ function InviteesList() {
   )
 }
 
-/** The commissions paid out, newest first: who earned what from whose payment (a link to it on the payments screen). */
+/** The commissions, newest first: who earned what from whose payment (a link to it on the payments screen), and where each stands. */
 function CommissionsList() {
   const list = usePagedList({
     queryKey: queryKeys.referralCommissions,
@@ -273,7 +296,7 @@ function CommissionsList() {
         noun="پورسانت‌ها"
         unit="پورسانت"
         skeletonRows={5}
-        empty={<EmptyState framed icon={Coins} title="هنوز پورسانتی پرداخت نشده است" description="اولین پرداخت موفق یک زیرمجموعه، پورسانت معرفش را این‌جا می‌آورد." />}
+        empty={<EmptyState framed icon={Coins} title="هنوز پورسانتی نیست" description="اولین پرداخت موفق یک زیرمجموعه، پورسانت معرفش را این‌جا می‌آورد." />}
         noMatch={<EmptyState framed icon={Search} title="پورسانتی پیدا نشد" description="با این جستجو چیزی نیست." />}
       >
         <Table>
@@ -296,7 +319,15 @@ function CommissionsList() {
                 <TableCell>
                   <div className="grid">
                     <span className="font-medium whitespace-nowrap tabular">{formatMoney(row.commission)}</span>
-                    <span className="text-footnote text-muted-foreground">{formatPercent(row.rate)}</span>
+                    <span className="text-footnote text-muted-foreground">
+                      {formatPercent(row.rate)}
+                      {row.status !== 'released' && (
+                        <>
+                          {' · '}
+                          <Badge variant={row.status === 'pending' ? 'warning' : 'danger'}>{COMMISSION_STATUS[row.status]}</Badge>
+                        </>
+                      )}
+                    </span>
                   </div>
                 </TableCell>
                 <TableCell>
@@ -328,10 +359,19 @@ function CommissionsList() {
   )
 }
 
-/** What a payment earns, in the stat's hint: the rate, of every payment or each one's first — and a renewal's own rate. */
+/** Where a commission stands, in the admins' words; a released one needs no badge. */
+const COMMISSION_STATUS: Record<ReferralCommissionStatus, string> = {
+  pending: 'در انتظار تسویه',
+  released: 'آزادشده',
+  reversed: 'برگشت خورد',
+}
+
+/** What a payment earns, in the stat's hint: the rate (or the tiers), of what — and a renewal's own rate. */
 function commissionTerms(summary: ReferralSummary): string {
-  const terms = `${formatPercent(summary.rate)} از ${summary.first_only ? 'اولین پرداخت هر زیرمجموعه' : 'هر پرداخت'}`
-  if (summary.first_only || summary.renewal_rate === summary.rate) return terms
+  const rate = summary.tiers_enabled ? 'پورسانت پلکانی' : formatPercent(summary.rate)
+  const of = summary.eligible === 'purchase_renewal' ? (summary.first_only ? 'اولین خرید و تمدیدها' : 'خرید و تمدید') : summary.first_only ? 'اولین پرداخت هر زیرمجموعه' : 'هر پرداخت'
+  const terms = `${rate} از ${of}`
+  if ((summary.first_only && summary.eligible !== 'purchase_renewal') || summary.renewal_rate === summary.rate) return terms
   return `${terms}؛ ${summary.renewal_rate === 0 ? 'تمدید بدون پورسانت' : `تمدید ${formatPercent(summary.renewal_rate)}`}`
 }
 

@@ -63,6 +63,7 @@ final class TestSettingsScreen extends SettingsScreen
             FieldDef::toggle('test_cleanup', 'اکانت‌های تمام‌شده حذف شوند', 'روشن که باشد، اکانت تستی که زمان یا حجمش تمام شده، بعد از فاصله حذف خودش حذف می‌شود. اکانت تست حذف‌شده از پنل و فروشگاه پاک می‌شود، ولی در سهمیه مشتری حساب می‌ماند.'),
             FieldDef::number('test_cleanup_hours', 'فاصله حذف', 'ساعت', '۰ یعنی همان وقت که تمام شد.')->limits('از ۰ تا ۷۲۰ ساعت')->example('۲۴')->when('test_cleanup', [true]),
             FieldDef::number('test_unused_days', 'حذف اکانت وصل‌نشده', 'روز', 'اکانتی که این چند روز بعد از ساخت هنوز وصل نشده حذف می‌شود؛ ۰ یعنی هیچ‌وقت: اکانتی که از اولین اتصال شروع می‌شود تا وصل شدن می‌ماند.')->limits('از ۰ تا ۳۶۵ روز')->example('۷')->when('test_cleanup', [true]),
+            FieldDef::toggle('test_device_required', 'اکانت تست فقط داخل اپ', 'روشن که باشد، اکانت تست فقط به کانالی داده می‌شود که گوشی مشتری را می‌شناسد (اپ) و هر گوشی برای همیشه یک اکانت تست می‌گیرد؛ در ربات و وب‌سایت اکانت تست داده نمی‌شود. خاموش، ربات و وب‌سایت مثل همیشه اکانت تست می‌دهند و قانون یک تست برای هر گوشی فقط وقتی گوشی شناخته شده باشد اعمال می‌شود.'),
         ];
     }
 
@@ -70,7 +71,7 @@ final class TestSettingsScreen extends SettingsScreen
     protected function parts(): array
     {
         return [
-            ['🔢 سهمیه', ['test_per_user', 'test_period_days', 'test_daily_limit', 'test_newcomers_only']],
+            ['🔢 سهمیه', ['test_per_user', 'test_period_days', 'test_daily_limit', 'test_newcomers_only', 'test_device_required']],
             [Icons::EXPIRED_CLEANUP . ' حذف خودکار', ['test_cleanup', 'test_cleanup_hours', 'test_unused_days']],
         ];
     }

@@ -30,24 +30,33 @@ final class CustomerReferral
      */
     public function present(User $user): array
     {
-        ['referrals' => $invited, 'earned' => $earned] = $this->referrals->statsFor($user);
+        $stats = $this->referrals->statsFor($user);
         $forReferrer = $this->settings->startReferrer();
         $forInvitee = $this->settings->startInvitee();
         $plan = $this->settings->rewardEvery() > 0 && $this->settings->rewardPlanId() !== null ? Plan::query()->find($this->settings->rewardPlanId()) : null;
 
         return [
             'enabled' => $this->settings->enabled(),
-            'rate' => $this->settings->rate(),
+            // The percent a purchase earns this customer now: their tier's, while the tiers are on.
+            'rate' => $stats['rate'],
             'renewal_rate' => $this->settings->renewalRate(),
             'first_only' => $this->settings->firstOnly(),
+            'tiers_enabled' => $this->settings->tiersEnabled(),
+            'buyers' => $stats['buyers'],
+            'next_tier_buyers' => $stats['next_tier_buyers'],
+            'next_tier_rate' => $stats['next_tier_rate'],
+            'buyers_to_next_tier' => $stats['buyers_to_next_tier'],
+            'settlement_days' => $this->settings->settlementDays(),
+            'eligible' => $this->settings->eligible()->value,
             'start_gift' => Money::isPositive($forReferrer) || Money::isPositive($forInvitee)
                 ? ['referrer' => $forReferrer, 'invitee' => $forInvitee, 'trigger' => $this->settings->startWhen()->value]
                 : null,
             'reward' => $plan === null ? null : ['every' => $this->settings->rewardEvery(), 'plan' => ['id' => $plan->id, 'name' => $plan->name]],
             'code' => $this->referrals->codeFor($user),
             'bot_link' => $this->referrals->linkFor($user),
-            'invited' => $invited,
-            'earned' => $earned,
+            'invited' => $stats['referrals'],
+            'earned' => $stats['earned'],
+            'pending' => $stats['pending'],
             'rewards' => $this->referrals->rewardsOf($user),
         ];
     }

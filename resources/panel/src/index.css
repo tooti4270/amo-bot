@@ -123,6 +123,95 @@
   --chart-1: #4f93e6;
 }
 
+/*
+ * The nine colour themes (lib/theme): MirzaBot-style vibrancy on AmoBot's tidy skeleton. Each palette only re-tints
+ * the semantic tokens above — surfaces, text, accent, focus/link, chart and the card glow — so every screen keeps
+ * its place and order; nothing moves, only the colour changes. Dark palettes ride on .dark, light ones on :root.
+ */
+:root {
+  --accent: #2563eb;
+  --accent-2: #7c3aed;
+  --on-accent: #ffffff;
+}
+.dark {
+  --accent: #2dd4bf;
+  --accent-2: #38bdf8;
+  --on-accent: #04211c;
+}
+
+/* Navy (default): deep blue surfaces, teal-to-sky accent. */
+[data-theme='navy'] {
+  --surface-0: #0a1120; --surface-1: #0d1626; --surface-2: #101b30; --surface-3: #16233d;
+  --fg: #eef4ff; --fg-2: #b8c6e0; --fg-3: #8fa3c4;
+  --accent: #2dd4bf; --accent-2: #38bdf8; --on-accent: #04211c;
+  --focus: #2dd4bf; --link: #7dd3fc; --chart-1: #2dd4bf;
+  --shadow-card: 0 8px 28px -12px rgb(45 212 191 / 35%);
+}
+/* Purple: violet night, fuchsia accent. */
+[data-theme='purple'] {
+  --surface-0: #160b2e; --surface-1: #1b1038; --surface-2: #221445; --surface-3: #2c1a57;
+  --fg: #f5efff; --fg-2: #cfc0f2; --fg-3: #a78fd6;
+  --accent: #a78bfa; --accent-2: #e879f9; --on-accent: #2a1060;
+  --focus: #c4b5fd; --link: #d8b4fe; --chart-1: #a78bfa;
+  --shadow-card: 0 8px 28px -12px rgb(167 139 250 / 45%);
+}
+/* Emerald: deep green, mint accent. */
+[data-theme='emerald'] {
+  --surface-0: #04150e; --surface-1: #071d13; --surface-2: #0a2619; --surface-3: #0f3221;
+  --fg: #ecfdf5; --fg-2: #a7d8c2; --fg-3: #7fb69c;
+  --accent: #34d399; --accent-2: #a3e635; --on-accent: #052e1d;
+  --focus: #34d399; --link: #6ee7b7; --chart-1: #34d399;
+  --shadow-card: 0 8px 28px -12px rgb(52 211 153 / 40%);
+}
+/* Sunset: plum dusk, pink-to-orange accent. */
+[data-theme='sunset'] {
+  --surface-0: #1c0a12; --surface-1: #240d17; --surface-2: #2e1220; --surface-3: #3a1829;
+  --fg: #fff1f2; --fg-2: #f0c4cf; --fg-3: #cf96a8;
+  --accent: #fb7185; --accent-2: #fb923c; --on-accent: #3d0a18;
+  --focus: #fb7185; --link: #fda4af; --chart-1: #fb7185;
+  --shadow-card: 0 8px 28px -12px rgb(251 113 133 / 45%);
+}
+/* Slate: blue-grey operator dark, sky accent. */
+[data-theme='slate'] {
+  --surface-0: #0f172a; --surface-1: #131e33; --surface-2: #182642; --surface-3: #1f3155;
+  --fg: #f1f5f9; --fg-2: #b6c4da; --fg-3: #8ba0bd;
+  --accent: #38bdf8; --accent-2: #818cf8; --on-accent: #082f49;
+  --focus: #38bdf8; --link: #7dd3fc; --chart-1: #38bdf8;
+  --shadow-card: 0 8px 28px -12px rgb(56 189 248 / 40%);
+}
+/* Light: clean white, blue-to-violet accent. */
+[data-theme='light'] {
+  --surface-0: #eef2f7; --surface-1: #f6f8fb; --surface-2: #ffffff; --surface-3: #ffffff;
+  --fg: #0f1c2e; --fg-2: #43536b; --fg-3: #68788f;
+  --accent: #2563eb; --accent-2: #7c3aed; --on-accent: #ffffff;
+  --focus: #2563eb; --link: #1d4ed8; --chart-1: #2563eb;
+  --shadow-card: 0 8px 24px -14px rgb(37 99 235 / 45%);
+}
+/* Linen: warm cream, amber accent. */
+[data-theme='linen'] {
+  --surface-0: #f3ead9; --surface-1: #faf6ef; --surface-2: #fffdf8; --surface-3: #ffffff;
+  --fg: #2b1d08; --fg-2: #5f4c2c; --fg-3: #857052;
+  --accent: #d97706; --accent-2: #ea580c; --on-accent: #ffffff;
+  --focus: #d97706; --link: #b45309; --chart-1: #d97706;
+  --shadow-card: 0 8px 24px -14px rgb(217 119 6 / 50%);
+}
+/* Mint: fresh green-white, teal accent. */
+[data-theme='mint'] {
+  --surface-0: #dcf2ec; --surface-1: #f0fdf9; --surface-2: #ffffff; --surface-3: #ffffff;
+  --fg: #06231d; --fg-2: #2f554c; --fg-3: #557a70;
+  --accent: #0d9488; --accent-2: #22c55e; --on-accent: #ffffff;
+  --focus: #0d9488; --link: #0f766e; --chart-1: #0d9488;
+  --shadow-card: 0 8px 24px -14px rgb(13 148 136 / 50%);
+}
+/* Lavender: soft violet-white, purple accent. */
+[data-theme='lavender'] {
+  --surface-0: #e9e2fb; --surface-1: #faf5ff; --surface-2: #ffffff; --surface-3: #ffffff;
+  --fg: #221040; --fg-2: #4c3a75; --fg-3: #71619c;
+  --accent: #7c3aed; --accent-2: #db2777; --on-accent: #ffffff;
+  --focus: #7c3aed; --link: #6d28d9; --chart-1: #7c3aed;
+  --shadow-card: 0 8px 24px -14px rgb(124 58 237 / 50%);
+}
+
 @theme inline {
   /* One typeface for everything — Persian, Latin and identifiers alike: Vazirmatn, self-hosted (src/fonts/vazirmatn,
      no request to Google: the panels must work from Iran). Tailwind's other families are dropped (`font-mono` would
@@ -165,8 +254,8 @@
   --color-card-foreground: var(--fg);
   --color-popover: var(--surface-3);
   --color-popover-foreground: var(--fg);
-  --color-primary: var(--fg);
-  --color-primary-foreground: var(--on-primary);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--on-accent);
   --color-muted-foreground: var(--fg-2);
   --color-faint: var(--fg-3);
   --color-destructive: var(--danger-solid);
@@ -299,6 +388,11 @@
 }
 
 @layer components {
+  /* The theme's gradient, reserved for primary actions and the sidebar's active place: colour with order. */
+  .bg-primary {
+    background-image: linear-gradient(135deg, var(--accent), var(--accent-2));
+  }
+
   /*
    * A table's last column — the row's controls, ⋮ or «جزئیات» (components/ui/table) — stays in sight when the table is
    * wider than its place and scrolls sideways (a phone, a window narrowed by the sidebar): it sticks to the scroll's

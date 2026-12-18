@@ -30,7 +30,10 @@ final class BackupTables
     /** A shop's own rows, found by their `bot_id`. */
     public const SHOP = [
         'settings', 'users', 'wallet_transactions', 'wallet_transfers', 'customer_groups', 'websites', 'mini_apps',
-        'account_merges', 'notifications', 'plan_categories', 'plans', 'subscriptions', 'test_accounts', 'payment_methods',
+        'account_merges', 'notifications', 'plan_categories', 'plans', 'subscriptions', 'test_accounts',
+        // The trial device ledger and its refused tries: a shop's by the shop that gave (or refused) the test, the
+        // device hash in the file as it stands — keeping a spent phone spent is what it is for.
+        'trial_device_ledger', 'trial_device_attempts', 'payment_methods',
         'payment_cards', 'payment_method_users', 'discount_codes', 'sales', 'loyalty_tiers', 'cashback_rules', 'wheel_prizes', 'orders', 'gift_codes',
         'wheel_spins', 'cashbacks', 'lottery_draws', 'payments', 'deposits', 'referral_commissions', 'referral_bonuses', 'referral_rewards',
         'referral_alerts', 'tickets', 'reviews',

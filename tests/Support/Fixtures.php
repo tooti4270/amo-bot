@@ -820,8 +820,8 @@ trait Fixtures
 
     /**
      * The referral program, switched on (or off): `$rate` percent of the money a referral pays — a renewal's too — or of
-     * their first only; no start gift, no plan reward, the alerts at their defaults — unless `$overrides` (the group's
-     * fields by name) says otherwise.
+     * their first only; the tiers off, no settlement period, every money in earning; no start gift, no plan reward,
+     * the alerts at their defaults — unless `$overrides` (the group's fields by name) says otherwise.
      *
      * @param array<string, mixed> $overrides
      */
@@ -832,6 +832,16 @@ trait Fixtures
             'referral_rate' => $rate,
             'referral_renewal_rate' => $rate,
             'referral_first_only' => $firstOnly,
+            'referral_tiers_enabled' => false,
+            'referral_tier1_buyers' => 0,
+            'referral_tier1_rate' => 10,
+            'referral_tier2_buyers' => 5,
+            'referral_tier2_rate' => 14,
+            'referral_tier3_buyers' => 20,
+            'referral_tier3_rate' => 18,
+            'referral_tiers_on_renewal' => false,
+            'referral_settlement_days' => 0,
+            'referral_eligible' => 'all_money_in',
             'referral_start_referrer' => 0,
             'referral_start_invitee' => 0,
             'referral_start_when' => 'purchase',

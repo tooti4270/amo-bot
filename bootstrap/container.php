@@ -93,6 +93,7 @@ use App\Modules\Providers\Drivers\Marzban\MarzbanTokens;
 use App\Modules\Providers\Drivers\NxPanel\NxPanelDriver;
 use App\Modules\Providers\Drivers\PasarGuard\PasarGuardDriver;
 use App\Modules\Providers\Drivers\Rebecca\RebeccaDriver;
+use App\Modules\Providers\Drivers\Zagros\ZagrosDriver;
 use App\Modules\Providers\Drivers\Remnawave\RemnawaveDriver;
 use App\Modules\Providers\Drivers\Sui\SuiDriver;
 use App\Modules\Providers\Drivers\ThreeXui\ThreeXuiDriver;
@@ -334,7 +335,7 @@ return [
     // --- Domain registries: register additional drivers here ---------------------------------
     // The panel connectors, by what servers.driver holds (Providers\Drivers) — and, on them, the client of each
     // server's panel, kept a while (ProviderRegistry).
-    'panel.drivers' => factory(static fn(ContainerInterface $c): Registry => new Registry([$c->get(ThreeXuiDriver::class), $c->get(PasarGuardDriver::class), $c->get(HmPanelDriver::class), $c->get(MarzbanDriver::class), $c->get(RebeccaDriver::class), $c->get(RemnawaveDriver::class), $c->get(NxPanelDriver::class), $c->get(HiddifyDriver::class), $c->get(SuiDriver::class), $c->get(GuardDriver::class), $c->get(CustomDriver::class)])),
+    'panel.drivers' => factory(static fn(ContainerInterface $c): Registry => new Registry([$c->get(ThreeXuiDriver::class), $c->get(PasarGuardDriver::class), $c->get(HmPanelDriver::class), $c->get(MarzbanDriver::class), $c->get(RebeccaDriver::class), $c->get(ZagrosDriver::class), $c->get(RemnawaveDriver::class), $c->get(NxPanelDriver::class), $c->get(HiddifyDriver::class), $c->get(SuiDriver::class), $c->get(GuardDriver::class), $c->get(CustomDriver::class)])),
     // What a panel's sign-in gives, kept encrypted across requests (MarzbanTokens: Marzban's bearer tokens, Guard's API
     // keys or tokens, and «پنل سفارشی»'s tokens or session cookies), and what else a panel tells that outlives a request.
     'panel.tokens' => factory(fn(Application $app) => $app->storagePath('cache/panel-tokens')),

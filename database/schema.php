@@ -680,6 +680,59 @@ return [
         },
 
         /*
+         * `trial_device_ledger` — one free test a phone, for good, across the whole installation
+         * (Subscriptions\Services\TrialDeviceLedger): a row per device that claimed one, `device_hash` unique — the
+         * HMAC-SHA256 of the device's id under a key derived from APP_KEY, never the id itself. `bot_id` is only the
+         * shop that gave the test (for reports and a shop's backup); the uniqueness is the installation's, so a second
+         * shop gives the same phone no second test. `user_id` is who took it, null once that account is deleted — the
+         * hash stays, so deleting an account never gives the phone its test back; `test_account_id` the test it was.
+         * `status`: claimed (being made), issued (given: spent), exception (an operator allowed one more, with who and
+         * why in `exception_*`; the next claim takes the row back to claimed). A claim whose making failed is deleted
+         * again, as a test claim is, so a panel failure never spends a phone. `attestation` is what the channel that
+         * brought the device reported of its check (play_integrity, app_attest, none, failed) — AmoBot verifies no
+         * attestation itself; `device_model` is for support alone.
+         *
+         * `trial_device_attempts` — a claim a spent phone was refused (reason `device_used`), kept apart because the
+         * ledger holds one row a device: who tried, in which shop, when.
+         */
+        'trial_device_ledger' => static function (Blueprint $table): void {
+            $table->bigIncrements('id');
+            $table->string('device_hash', 64)->unique();
+            $table->foreignId('bot_id')->default(1)->constrained('bots')->restrictOnDelete();
+            $table->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('test_account_id')->nullable()->constrained('test_accounts')->nullOnDelete();
+            $table->string('status', 16)->default('claimed');
+            $table->string('attestation', 32)->nullable();
+            $table->string('device_model', 128)->nullable();
+            $table->timestamp('claimed_at')->nullable();
+            $table->timestamp('issued_at')->nullable();
+            $table->string('exception_by', 191)->nullable();
+            $table->string('exception_reason', 500)->nullable();
+            $table->timestamp('exception_at')->nullable();
+            $table->timestamps();
+
+            // The clean-up's stale claims, and a customer's rows (a merge carries them).
+            $table->index(['status', 'claimed_at']);
+            $table->index('user_id');
+            $table->index('test_account_id');
+        },
+
+        'trial_device_attempts' => static function (Blueprint $table): void {
+            $table->bigIncrements('id');
+            $table->string('device_hash', 64);
+            $table->foreignId('bot_id')->default(1)->constrained('bots')->restrictOnDelete();
+            $table->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->string('reason', 32);
+            $table->timestamp('created_at')->nullable();
+
+            // A phone's refused tries, newest first — its own name: the columns' would pass MySQL's 64 characters with
+            // the longest table prefix —; a shop's, and a customer's (a merge carries them).
+            $table->index(['device_hash', 'created_at'], 'trial_device_attempts_device_index');
+            $table->index(['bot_id', 'created_at']);
+            $table->index('user_id');
+        },
+
+        /*
          * Days and traffic given to running services (an outage made good, a gift), with the `reason` customers read
          * when `notify`. A grant covers the services that existed when it was issued (`upto_subscription_id`) in its
          * `audience` and has a part per server (`grant_parts`), each worked through past its cursor by whoever holds its
@@ -835,7 +888,9 @@ return [
          * verdict's word; `reviewer` who decided (none when the review window accepted it).
          *
          * `referral_commissions` — what a payment earned the referrer, once per payment; `referrer_id` is kept as it was
-         * when earned, and `notified_at` is claimed by the one message that tells them.
+         * when earned. `status` is pending while its settlement period runs (`available_at`), released once the money
+         * is in the wallet (`released_at`), reversed when a refund took it back; `pending_notified_at` and
+         * `notified_at` are claimed by the waiting and landed messages that tell them.
          *
          * `traffic_transactions` — an agent's prepaid traffic ledger (Agency\Services\TrafficPool): purchases, sales and
          * renewals drawn, extensions, refunds and adjustments. `bytes` is signed; `balance_after` is what the bot may still
@@ -1255,6 +1310,14 @@ return [
             $table->foreignId('referrer_id')->constrained('users')->cascadeOnDelete();
             $table->unsignedTinyInteger('rate');
             $table->decimal('commission', 14, 2);
+            // Where it stands (Referrals\Enums\CommissionStatus): `pending` until `available_at` while a settlement
+            // period is set, then `released` into the wallet (at `released_at`); `reversed` when its payment's refund
+            // took it back, kept for the record. Rows from before the period are `released` with no dates.
+            // `pending_notified_at` is claimed by the waiting message, `notified_at` by the landed one.
+            $table->string('status', 16)->default('released');
+            $table->timestamp('available_at')->nullable();
+            $table->timestamp('released_at')->nullable();
+            $table->timestamp('pending_notified_at')->nullable();
             $table->timestamp('notified_at')->nullable();
             $table->timestamps();
 
@@ -1262,6 +1325,8 @@ return [
             // bot's, the website's, their page's —, the referrers list; its own name: the columns' would pass MySQL's 64
             // characters).
             $table->index(['referrer_id', 'bot_id', 'commission'], 'referral_commissions_earned_index');
+            // The settlement task's due rows: pending, oldest `available_at` first.
+            $table->index(['status', 'available_at'], 'referral_commissions_settlement_index');
         },
 
         /*

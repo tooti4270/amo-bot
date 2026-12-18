@@ -11,6 +11,7 @@ use App\Modules\Orders\Tasks\ExpireOrdersTask;
 use App\Modules\Orders\Tasks\ResumeDeliveriesTask;
 use App\Modules\Payments\Tasks\AutoApproveReceiptsTask;
 use App\Modules\Payments\Tasks\OnlinePaymentsTask;
+use App\Modules\Referrals\Tasks\ReferralSettlementTask;
 use App\Modules\Rewards\Services\Lottery;
 use App\Modules\Rewards\Tasks\NightlyDrawTask;
 use App\Modules\Subscriptions\Tasks\AutoRenewTask;
@@ -73,6 +74,8 @@ return static function (Scheduler $schedule): void {
     $schedule->everyMinutes(60, PruneUpdatesTask::class, at: '00:25');
     // The websites' sessions that ended, the sign-in challenges that expired and the notices half a year old, every shop's.
     $schedule->everyMinutes(60, PruneAccountsTask::class, at: '00:40');
+    // «تسویه پورسانت»: referral commissions whose settlement period passed, into their referrers' wallets, each told.
+    $schedule->everyMinutes(60, ReferralSettlementTask::class, eachBot: true, at: '00:20');
     // The tickets' housekeeping, each shop's: the pictures uploaded to tickets closed a month ago, and the group's week-old
     // reports of tickets that are closed.
     $schedule->everyMinutes(60, PruneTicketsTask::class, eachBot: true, at: '00:55');

@@ -26,7 +26,10 @@ use App\Modules\Rewards\Enums\RewardKind;
 use App\Modules\Rewards\Models\Cashback;
 use App\Modules\Rewards\Models\LotteryDraw;
 use App\Modules\Rewards\Models\LotteryWinner;
+use App\Modules\Subscriptions\Enums\TrialDeviceStatus;
 use App\Modules\Subscriptions\Models\TestAccount;
+use App\Modules\Subscriptions\Models\TrialDevice;
+use App\Modules\Subscriptions\Models\TrialDeviceAttempt;
 use App\Modules\Telegram\Broadcasts\Audience;
 use App\Modules\Telegram\Broadcasts\BroadcastMode;
 use App\Modules\Telegram\Broadcasts\BroadcastService;
@@ -151,7 +154,7 @@ final class AccountMergerTest extends DatabaseTestCase
         $merge = AccountMerge::query()->latest('id')->firstOrFail();
         self::assertSame([$ali->id, AccountMerger::BY_CUSTOMER], [$merge->merged_user_id, $merge->actor]);
         self::assertSame(['telegram_id' => 7003, 'username' => 'ali', 'email' => null, 'google' => true, 'phone' => '+989120000003', 'first_name' => 'Ali', 'last_name' => null, 'created_at' => '2026-09-10T10:00:00+00:00'], $merge->merged, 'its ways in, its mobile among them');
-        self::assertSame(['referrals' => 1, 'agency_requests' => 1, 'wallet_lines' => 2, 'wallet_transfers_sent' => 0, 'wallet_transfers_received' => 0, 'groups' => 1, 'sessions' => 1, 'merges' => 1, 'notifications' => 1, 'subscriptions' => 1, 'test_accounts' => 1, 'orders' => 1, 'request_keys' => 0, 'commissions' => 0, 'tickets' => 1, 'reviews' => 1, 'broadcasts' => 2, 'pins' => 1, 'bots' => 1, 'gift_codes' => 1, 'wheel_spins' => 1, 'cashbacks' => 1, 'lottery_wins' => 1, 'referral_bonuses' => 0, 'referral_bonuses_given' => 0, 'referral_rewards' => 0, 'referral_alerts' => 0, 'payment_method_rules' => 0], $merge->moved);
+        self::assertSame(['referrals' => 1, 'agency_requests' => 1, 'wallet_lines' => 2, 'wallet_transfers_sent' => 0, 'wallet_transfers_received' => 0, 'groups' => 1, 'sessions' => 1, 'merges' => 1, 'notifications' => 1, 'subscriptions' => 1, 'test_accounts' => 1, 'trial_devices' => 0, 'trial_device_attempts' => 0, 'orders' => 1, 'request_keys' => 0, 'commissions' => 0, 'tickets' => 1, 'reviews' => 1, 'broadcasts' => 2, 'pins' => 1, 'bots' => 1, 'gift_codes' => 1, 'wheel_spins' => 1, 'cashbacks' => 1, 'lottery_wins' => 1, 'referral_bonuses' => 0, 'referral_bonuses_given' => 0, 'referral_rewards' => 0, 'referral_alerts' => 0, 'payment_method_rules' => 0], $merge->moved);
         self::assertTrue($logs->hasInfoThatContains('was merged into customer'));
     }
 
@@ -265,6 +268,28 @@ final class AccountMergerTest extends DatabaseTestCase
         $sameMoment = $this->webCustomer(['email' => 'same@example.com']);
         self::assertSame($twin->id, $this->merger->merge($sameMoment, $twin, 'root')->id, 'the same moment: numbered first');
         self::assertSame('root', AccountMerge::query()->latest('id')->firstOrFail()->actor, "a panel's principal");
+    }
+
+    public function testThePhonesBothAccountsSpentMoveToTheOneThatStays(): void
+    {
+        Carbon::setTestNow('2026-09-01 10:00:00');
+        $older = $this->customer(['telegram_id' => 7101]);
+        Carbon::setTestNow('2026-09-02 10:00:00');
+        $newer = $this->webCustomer();
+        $device = TrialDevice::query()->create([
+            'device_hash' => str_repeat('a', 64), 'bot_id' => $newer->bot_id, 'user_id' => $newer->id,
+            'status' => TrialDeviceStatus::Issued, 'claimed_at' => now(), 'issued_at' => now(),
+        ]);
+        $attempt = TrialDeviceAttempt::query()->create([
+            'device_hash' => str_repeat('b', 64), 'bot_id' => $newer->bot_id, 'user_id' => $newer->id, 'reason' => 'device_used',
+        ]);
+
+        $this->merger->merge($older, $newer, AccountMerger::BY_CUSTOMER);
+
+        self::assertSame($older->id, $device->refresh()->user_id, 'a merge never gives a phone its test back');
+        self::assertSame($older->id, $attempt->refresh()->user_id);
+        $moved = AccountMerge::query()->latest('id')->firstOrFail()->moved;
+        self::assertSame([1, 1], [$moved['trial_devices'] ?? null, $moved['trial_device_attempts'] ?? null]);
     }
 
     public function testAnExcuseFromThePhoneRuleOfEitherAccountStays(): void

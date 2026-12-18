@@ -185,6 +185,20 @@ final class BotTestAccountsTest extends BotTestCase
         self::assertSame([], $this->callbacks(0));
     }
 
+    public function testWhileADeviceIsRequiredTheBotSaysTestsAreInTheApp(): void
+    {
+        $this->testsOn(['test_device_required' => true]);
+        $server = $this->testServer();
+
+        $this->send($this->message('/free'));
+        self::assertSame([self::text(BotText::TestDeviceRequired)], $this->said(), 'the bot brings no device');
+        self::assertSame([], $this->callbacks(0));
+
+        $this->send($this->tap(self::serverTap($server)));
+        self::assertSame([self::text(BotText::TestDeviceRequired)], $this->said(), 'an old screen\'s tap neither');
+        self::assertSame(0, Subscription::query()->count());
+    }
+
     public function testABuyerIsRefusedWhileTestsAreForNewcomersOnly(): void
     {
         $this->testsOn(['test_newcomers_only' => true]);

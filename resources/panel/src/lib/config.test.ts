@@ -123,13 +123,13 @@ describe('the theme before the first paint', () => {
     const dark = await open('admin', '/admin/')
     expect(document.documentElement.classList.contains('dark')).toBe(true)
     expect(document.documentElement.style.colorScheme).toBe('dark')
-    expect(dark.themeColor).toBe('#151515')
+    expect(dark.themeColor).toBe('#0d1626')
 
     localStorage.setItem(STORAGE_KEYS.theme, 'light')
     const light = await open('agent', '/agent/')
     expect(document.documentElement.classList.contains('dark')).toBe(false)
     expect(document.documentElement.style.colorScheme).toBe('light')
-    expect(light.themeColor).toBe('#fcfcfb')
+    expect(light.themeColor).toBe('#f6f8fb')
   })
 })
 

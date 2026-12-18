@@ -26,6 +26,7 @@ use App\Modules\Payments\Services\OnlinePayments;
 use App\Modules\Payments\Services\PaymentService;
 use App\Modules\Providers\Models\Server;
 use App\Modules\Referrals\Models\ReferralAlert;
+use App\Modules\Referrals\Enums\CommissionStatus;
 use App\Modules\Referrals\Models\ReferralCommission;
 use App\Modules\Reviews\Models\Review;
 use App\Modules\Rewards\Models\LotteryDraw;
@@ -1308,7 +1309,13 @@ final class ShopReports
             return [];
         }
 
-        return [sprintf('👥 پورسانت معرف: %s برای %s', Money::format($commission->commission), self::customer($commission->referrer))];
+        $standing = match ($commission->status) {
+            CommissionStatus::Pending => ' (در انتظار تسویه)',
+            CommissionStatus::Reversed => ' (برگشت خورد)',
+            CommissionStatus::Released => '',
+        };
+
+        return [sprintf('👥 پورسانت معرف: %s برای %s%s', Money::format($commission->commission), self::customer($commission->referrer), $standing)];
     }
 
     /** What an order is for, on one line: the plan and the server, the service renewed or given extras, or the wallet. */

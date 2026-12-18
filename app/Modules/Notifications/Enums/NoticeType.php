@@ -79,11 +79,17 @@ enum NoticeType: string
     /** Their invite link brought a newcomer. */
     case ReferralJoined = 'referral_joined';
 
-    /** A referral's payment earned them a commission. */
+    /** A referral's payment earned them a commission, and it is in their wallet. */
     case ReferralCommission = 'referral_commission';
 
-    /** A referral's wallet top-up was refunded: the commission it had earned them came back out of their wallet. */
+    /** A referral's payment earned them a commission that waits out its settlement period before it lands. */
+    case ReferralCommissionPending = 'referral_commission_pending';
+
+    /** A payment was refunded: the commission it had earned them came back out of their wallet. */
     case ReferralCommissionTakenBack = 'referral_commission_back';
+
+    /** A payment was refunded while its commission still waited: the waiting commission was cancelled. */
+    case ReferralCommissionReversed = 'referral_commission_reversed';
 
     /** «هدیه شروع»: a referral brought them a start gift — the referrer for the newcomer, the newcomer for joining by a link. */
     case ReferralStartGift = 'referral_start_gift';
@@ -194,7 +200,9 @@ enum NoticeType: string
             self::RenewalFailed => 'تمدید سرویس شما روی سرور انجام نشد',
             self::ReferralJoined => 'زیرمجموعه جدید با لینک دعوت شما',
             self::ReferralCommission => 'پورسانت زیرمجموعه به کیف پول شما اضافه شد',
+            self::ReferralCommissionPending => 'پورسانت زیرمجموعه در انتظار تسویه است',
             self::ReferralCommissionTakenBack => 'پورسانت زیرمجموعه از کیف پول شما برداشته شد',
+            self::ReferralCommissionReversed => 'پورسانت در انتظار زیرمجموعه لغو شد',
             self::ReferralStartGift => 'هدیه شروع به کیف پول شما اضافه شد',
             self::ReferralReward => 'جایزه دعوت: یک سرویس رایگان برای شما',
             self::AgencyApproved => 'درخواست نمایندگی شما تایید شد',

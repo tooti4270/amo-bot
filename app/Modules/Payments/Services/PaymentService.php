@@ -564,7 +564,11 @@ final class PaymentService
      * - an agent's traffic: the amount goes to their wallet and the traffic comes back out of their pool (refused once sold);
      * - a top-up: support returns the money outside the shop, so the top-up comes back out of the wallet (refused once spent),
      *   and so does the commission it earned the customer's referrer, out of the referrer's (refused once spent:
-     *   ReferralService::takeBack()). Every other refund's money stays in the shop, and its commission stands.
+     *   ReferralService::takeBack()).
+     * The commission a refund reverses is ReferralService::refundReverses()'s call: a pending one (its settlement period
+     * still running) is cancelled without touching the referrer's wallet, whatever the order bought; a released one
+     * comes back out only where that rule says — by default a top-up's alone, every other refund's money staying in the
+     * shop as the customer's wallet credit, its commission standing.
      * Refused while the order's delivery is under way, and — given `$seen`, the state what it gave was taken back by — when
      * the order is no longer in that state (delivered since). True when this call refunded it.
      *
@@ -600,14 +604,13 @@ final class PaymentService
             if (!$refundable || !Transitions::move($order, 'status', [$state], OrderStatus::Refunded)) {
                 throw ValidationException::on('status', self::DELIVERY_RUNNING);
             }
-            // A top-up's money leaves the shop: the commission it earned the referrer goes back out with it. Any other
-            // refund's stays in the shop, as the customer's wallet credit, and its commission stands.
-            if (ReferralService::refundTakesBack($order)) {
-                try {
-                    $this->referrals->takeBack($payment);
-                } catch (InsufficientBalanceException $e) {
-                    throw RefundRefusedException::commissionSpent($e->balance);
-                }
+            // The commission this payment earned the customer's referrer, reversed where the rule says
+            // (ReferralService::refundReverses()): a pending one cancelled untouched, a released one back out of the
+            // referrer's wallet — refused, and nothing refunded, once they spent it.
+            try {
+                $this->referrals->takeBack($payment, $order);
+            } catch (InsufficientBalanceException $e) {
+                throw RefundRefusedException::commissionSpent($e->balance);
             }
 
             $customer = $order->user;

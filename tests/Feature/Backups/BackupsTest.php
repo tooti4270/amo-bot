@@ -523,6 +523,34 @@ final class BackupsTest extends DatabaseTestCase
         }
     }
 
+    /** The trial device ledger goes with its shop: a spent phone stays spent through a backup and a restore. */
+    public function testAShopsBackupAndRestoreKeepItsTrialDeviceLedger(): void
+    {
+        $hash = str_repeat('c', 64);
+        $device = $this->db()->table('trial_device_ledger')->insertGetId([
+            'device_hash' => $hash, 'bot_id' => $this->shop->id, 'user_id' => $this->reza->id, 'status' => 'issued',
+            'attestation' => 'play_integrity', 'device_model' => 'Pixel 8', 'claimed_at' => now(), 'issued_at' => now(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $attempt = $this->db()->table('trial_device_attempts')->insertGetId([
+            'device_hash' => $hash, 'bot_id' => $this->shop->id, 'user_id' => $this->reza->id,
+            'reason' => 'device_used', 'created_at' => now(),
+        ]);
+
+        $path = $this->backup(BackupScope::shop($this->shop->id));
+        self::assertSame($hash, $this->rowsIn($path, 'trial_device_ledger')[$device]['device_hash'] ?? null, 'the hash in the file: keeping the phone spent is its point');
+        self::assertSame(1, $this->service(BackupReader::class)->read($path)->rows['trial_device_attempts']);
+
+        $this->db()->table('trial_device_attempts')->where('id', $attempt)->delete();
+        $this->db()->table('trial_device_ledger')->where('id', $device)->delete();
+        $this->restore($path);
+
+        $back = $this->db()->table('trial_device_ledger')->where('id', $device)->first();
+        self::assertNotNull($back);
+        self::assertSame([$hash, $this->shop->id, $this->reza->id, 'issued'], [$back->device_hash, (int) $back->bot_id, (int) $back->user_id, $back->status]);
+        self::assertSame(1, $this->db()->table('trial_device_attempts')->where('id', $attempt)->count());
+    }
+
     private function backup(BackupScope $scope): string
     {
         $path = $this->scratchDir() . '/' . bin2hex(random_bytes(4)) . '.json.gz';

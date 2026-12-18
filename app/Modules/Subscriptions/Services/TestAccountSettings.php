@@ -12,8 +12,8 @@ use App\Modules\Settings\Services\Settings;
 
 /**
  * The free test accounts' rules (the `test_accounts` group, off by default): the quota — how many tests a customer gets
- * and over how many days, the shop's cap a day, newcomers only — and the clean-up of the tests that ended. What a test
- * gets is each server's (TestServers).
+ * and over how many days, the shop's cap a day, newcomers only —, whether a test needs a device (the app alone brings
+ * one; TrialDeviceLedger), and the clean-up of the tests that ended. What a test gets is each server's (TestServers).
  */
 final class TestAccountSettings implements DeclaresSettings
 {
@@ -22,6 +22,7 @@ final class TestAccountSettings implements DeclaresSettings
     private readonly Number $periodDays;
     private readonly Number $dailyLimit;
     private readonly Toggle $newcomersOnly;
+    private readonly Toggle $deviceRequired;
     private readonly Toggle $cleanup;
     private readonly Number $cleanupHours;
     private readonly Number $unusedDays;
@@ -33,6 +34,7 @@ final class TestAccountSettings implements DeclaresSettings
         $this->periodDays = new Number('test_period_days', 'test.period_days', default: 0, label: 'دوره سهمیه', min: 0, max: 365, unit: 'روز');
         $this->dailyLimit = new Number('test_daily_limit', 'test.daily_limit', default: 0, label: 'سقف روزانه فروشگاه', min: 0, max: 100_000);
         $this->newcomersOnly = new Toggle('test_newcomers_only', 'test.newcomers_only', default: false);
+        $this->deviceRequired = new Toggle('test_device_required', 'test.device_required', default: false);
         $this->cleanup = new Toggle('test_cleanup', 'test.cleanup', default: true);
         $this->cleanupHours = new Number('test_cleanup_hours', 'test.cleanup_hours', default: 24, label: 'فاصله حذف', min: 0, max: 720, unit: 'ساعت');
         $this->unusedDays = new Number('test_unused_days', 'test.unused_days', default: 7, label: 'حذف اکانت وصل‌نشده', min: 0, max: 365, unit: 'روز');
@@ -46,6 +48,7 @@ final class TestAccountSettings implements DeclaresSettings
             $this->periodDays,
             $this->dailyLimit,
             $this->newcomersOnly,
+            $this->deviceRequired,
             $this->cleanup,
             $this->cleanupHours,
             $this->unusedDays,
@@ -80,6 +83,16 @@ final class TestAccountSettings implements DeclaresSettings
     public function newcomersOnly(): bool
     {
         return $this->settings->read($this->newcomersOnly);
+    }
+
+    /**
+     * Whether a free test needs a device: on, only a channel that brings one (the app) gives a test, and the bot and
+     * the website refuse with «تست رایگان فقط داخل اپ»; off, they give as they always did and the device ledger holds
+     * only where a device came (TrialDeviceLedger).
+     */
+    public function deviceRequired(): bool
+    {
+        return $this->settings->read($this->deviceRequired);
     }
 
     /** Whether the tests that ended are removed from their panels by themselves. */

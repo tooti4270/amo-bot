@@ -17,6 +17,7 @@ use App\Modules\Payments\Enums\PaymentStatus;
 use App\Modules\Payments\GatewayRegistry;
 use App\Modules\Payments\Models\Payment;
 use App\Modules\Payments\Services\PayDeadline;
+use App\Modules\Referrals\Enums\CommissionStatus;
 use App\Modules\Referrals\Models\ReferralCommission;
 use App\Modules\Rewards\Models\Cashback;
 use App\Modules\Subscriptions\Models\Subscription;
@@ -114,14 +115,35 @@ final class CustomerNotifier
     }
 
     /**
-     * The commission a referral's wallet top-up earned the referrer, taken back out of their wallet by the top-up's refund
-     * (Referrals\Services\ReferralService::takeBack()): how much, and their balance now.
+     * A commission the refund of the payment that earned it reversed (Referrals\Services\ReferralService::takeBack()):
+     * taken back out of the referrer's wallet where it had landed there, or cancelled where it was still waiting out
+     * its settlement period and never reached it — each said as it was, with how much and their balance now.
      */
     public function commissionTakenBack(ReferralCommission $commission): void
     {
         $referrer = $commission->referrer;
-        $this->tell($referrer, NoticeType::ReferralCommissionTakenBack, fn(): array => $this->message($this->texts->render(BotText::ReferralCommissionTakenBack, [
+        $waiting = $commission->available_at !== null && $commission->released_at === null;
+        $this->tell($referrer, $waiting ? NoticeType::ReferralCommissionReversed : NoticeType::ReferralCommissionTakenBack, fn(): array => $this->message($this->texts->render($waiting ? BotText::ReferralCommissionReversed : BotText::ReferralCommissionTakenBack, [
             'commission' => Money::format($commission->commission),
+            'balance' => Messages::balance($referrer->balance()),
+        ])));
+    }
+
+    /**
+     * A waiting commission released into the referrer's wallet by the settlement task
+     * (Referrals\Tasks\ReferralSettlementTask), announced once with the landed message, as one paid at once is.
+     */
+    public function commissionReleased(ReferralCommission $commission): void
+    {
+        if (!Transitions::claim($commission, 'notified_at')) {
+            return;
+        }
+        $referrer = $commission->referrer;
+        $payment = $commission->payment;
+
+        $this->tell($referrer, NoticeType::ReferralCommission, fn(): array => $this->message($this->texts->render(BotText::ReferralCommission, [
+            'commission' => Money::format($commission->commission),
+            'paid' => Money::format($payment->amount),
             'balance' => Messages::balance($referrer->balance()),
         ])));
     }
@@ -699,16 +721,34 @@ final class CustomerNotifier
     }
 
     /**
-     * The commission the payment earned the referrer it was credited to (ReferralService::reward()), announced once:
-     * the first notice claims the row, so a retry that notifies the customer again does not notify the referrer twice.
+     * The commission the payment earned the referrer, announced once: the landed message when it reached their wallet
+     * at once, the waiting one — how much, and when it lands — while its settlement period runs (the landed one
+     * follows from the settlement task, commissionReleased()). Each claims its own stamp on the row, so a retry that
+     * notifies the customer again does not notify the referrer twice; one reversed meanwhile is announced no more.
      */
     private function commissionEarned(Payment $payment): void
     {
         $commission = ReferralCommission::query()->with('referrer')->where('payment_id', $payment->id)->first();
-        if ($commission === null || !Transitions::claim($commission, 'notified_at')) {
+        if ($commission === null || $commission->status === CommissionStatus::Reversed) {
             return;
         }
         $referrer = $commission->referrer;
+
+        if ($commission->status === CommissionStatus::Pending) {
+            if (!Transitions::claim($commission, 'pending_notified_at')) {
+                return;
+            }
+            $this->tell($referrer, NoticeType::ReferralCommissionPending, fn(): array => $this->message($this->texts->render(BotText::ReferralCommissionPending, [
+                'commission' => Money::format($commission->commission),
+                'paid' => Money::format($payment->amount),
+                'date' => Persian::date($commission->available_at, withTime: true),
+            ])));
+
+            return;
+        }
+        if (!Transitions::claim($commission, 'notified_at')) {
+            return;
+        }
 
         $this->tell($referrer, NoticeType::ReferralCommission, fn(): array => $this->message($this->texts->render(BotText::ReferralCommission, [
             'commission' => Money::format($commission->commission),

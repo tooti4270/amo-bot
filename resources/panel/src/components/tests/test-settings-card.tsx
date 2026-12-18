@@ -21,6 +21,7 @@ export function TestSettingsCard({ settings }: { settings: BotSettingsData }) {
     test_period_days: String(settings.test_period_days),
     test_daily_limit: String(settings.test_daily_limit),
     test_newcomers_only: settings.test_newcomers_only,
+    test_device_required: settings.test_device_required,
     test_cleanup: settings.test_cleanup,
     test_cleanup_hours: String(settings.test_cleanup_hours),
     test_unused_days: String(settings.test_unused_days),
@@ -78,6 +79,13 @@ export function TestSettingsCard({ settings }: { settings: BotSettingsData }) {
           checked={values.test_newcomers_only}
           onCheckedChange={(checked) => set('test_newcomers_only', checked)}
           error={error('test_newcomers_only')}
+        />
+        <SwitchRow
+          label="اکانت تست فقط داخل اپ"
+          hint="روشن که باشد، اکانت تست فقط به کانالی داده می‌شود که گوشی مشتری را می‌شناسد (اپ) و هر گوشی برای همیشه یک اکانت تست می‌گیرد؛ در ربات و وب‌سایت اکانت تست داده نمی‌شود. خاموش، ربات و وب‌سایت مثل همیشه اکانت تست می‌دهند و قانون یک تست برای هر گوشی فقط وقتی گوشی شناخته شده باشد اعمال می‌شود."
+          checked={values.test_device_required}
+          onCheckedChange={(checked) => set('test_device_required', checked)}
+          error={error('test_device_required')}
         />
       </FormPart>
 

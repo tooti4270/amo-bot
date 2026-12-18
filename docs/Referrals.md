@@ -17,7 +17,11 @@ four parts.
   before are where they were.
 - **«پورسانت»**: «درصد پورسانت» — 1 to 100 percent of each payment, 10 by default; «درصد پورسانت تمدید» — 0 to 100, what
   a renewal's payment earns in its place (0: renewals earn nothing), 10 by default; «فقط اولین پرداخت هر زیرمجموعه» —
-  only each referral's first payment earns, instead of every one.
+  only each referral's first payment earns, instead of every one; «پورسانت روی چه پرداخت‌هایی باشد» — «همه پول‌های
+  واردشده» (the default) or «فقط خرید و تمدید»; «دوره تسویه پورسانت (روز)» — how long a commission waits before it
+  reaches the wallet, 0 (the default) for at once; and, folded, «پورسانت پلکانی» — off by default, three tiers of
+  «از چند خریدار» and their percent (0 buyers 10%, 5 buyers 14%, 20 buyers 18% until changed), with «پله روی تمدید هم
+  اعمال شود» for renewals to earn at the tier instead of their own rate.
 - **«هدیه شروع»**: «هدیه معرف (تومان)» and «هدیه زیرمجموعه (تومان)» — Toman to each wallet, up to 10,000,000, 0 for
   none (both 0 by default); «زمان هدیه» — «با اولین خرید» (the default) or «با عضویت».
 - **«جایزه دعوت»**: «به ازای هر چند زیرمجموعه خریدار» (0, the default, for none) and «پلن جایزه» — one of the shop's
@@ -64,27 +68,46 @@ passes it on to no one, through their link or their referrals. Taking someone ou
 
 ## What earns a commission
 
-Money that came in: a payment that is not from the wallet — a card transfer, an online gateway's payment, or money
-support recorded as paid outside the shop ([Orders and payments](Orders-And-Payments.md#orders-support-makes)) — for a
-service, a renewal, extra traffic, time or devices, a top-up of the wallet, or an agent's traffic. It must be a
-referral's whose referrer is not banned, while the program is on at the moment it is settled.
+Under «همه پول‌های واردشده» (the default), money that came in: a payment that is not from the wallet — a card
+transfer, an online gateway's payment, or money support recorded as paid outside the shop
+([Orders and payments](Orders-And-Payments.md#orders-support-makes)) — for a service, a renewal, extra traffic, time
+or devices, a top-up of the wallet, or an agent's traffic. Under «فقط خرید و تمدید», a purchase or a renewal however
+it was paid — from the wallet too — and nothing else: a top-up, an extra and agent traffic earn nothing, so charging
+the wallet and then buying earns at the purchase. Either way it must be a referral's whose referrer is not banned,
+while the program is on at the moment it is settled.
 
-The commission is the share of it, in whole Toman rounded down (a tiny payment may earn nothing). It goes into the
-referrer's wallet as the payment settles, as the line «پورسانت زیرمجموعه (پرداخت #N)». The referrer is told when the
-paying customer is told of their payment, and the report group's report of the purchase, renewal or top-up names it
-(«👥 پورسانت معرف: …»).
+The commission is the share of it, in whole Toman rounded down (a tiny payment may earn nothing). At a settlement
+period of 0 it goes into the referrer's wallet as the payment settles, as the line «پورسانت زیرمجموعه (پرداخت #N)»;
+with a period it waits «در انتظار تسویه» for that many days from the payment, the referrer is told it is waiting and
+when it lands, and an hourly task releases it into the wallet — a commission already waiting is released even if the
+program or the period is switched off meanwhile. The referrer is told when the paying customer is told of their
+payment, and the report group's report of the purchase, renewal or top-up names it («👥 پورسانت معرف: …»). Everywhere
+earnings are shown — the bot, the customer's page, the referrals page — released and waiting are separate figures,
+and a reversed commission is in neither.
 
-- A purchase **from the wallet** earns nothing: its money was counted when the wallet was charged.
+- A purchase **from the wallet** earns nothing under «همه پول‌های واردشده»: its money was counted when the wallet was
+  charged. Under «فقط خرید و تمدید» it earns, and the top-up that charged it did not.
+- With «پورسانت پلکانی» on, the percent is the tier the referrer's **buyers** reach — referrals who bought and kept
+  it, the plan reward's own count — in place of «درصد پورسانت»; the buyer whose purchase reaches a tier earns that
+  tier, and earlier commissions keep the percent they were earned at. The bot's invite screen and the customer's
+  page say the current percent and how many buyers the next tier is away.
+- A **refund inside the settlement period** cancels the waiting commission, whatever the order bought: nothing ever
+  reached the wallet, so nothing is taken from it, and the referrer is told it was cancelled.
 - A **refunded top-up** takes its commission back. Its money goes back to the customer outside the shop, so the
   commission comes out of the referrer's wallet too, as the line «برگشت پورسانت زیرمجموعه (پرداخت #N)», and the
-  referrer is told. It leaves the page's «پورسانت‌ها» and the referrer's earnings. A referrer who has spent it stops the
-  refund: support is told the referrer's balance, or their debt. (An agent's wallet may go below zero as far as their credit, as for
-  their own payments.)
-- **Every other refund** — a purchase, a renewal, an extra — leaves the commission standing: its money stays in the shop,
-  as the customer's wallet credit.
+  referrer is told; its row stays in «پورسانت‌ها», marked «برگشت خورد», and out of the referrer's earnings. A referrer
+  who has spent it stops the refund: support is told the referrer's balance, or their debt. (An agent's wallet may
+  go below zero as far as their credit, as for their own payments.) The same taking-back applies to a purchase or
+  renewal refunded after its commission was released while a settlement period is set, and under «فقط خرید و تمدید»
+  however it was paid.
+- **Every other refund** — at the defaults, a purchase, a renewal, an extra — leaves the commission standing: its
+  money stays in the shop, as the customer's wallet credit.
 - With «فقط اولین پرداخت…», a payment earns only when no money of that customer came in before it; one refunded since
-  still counts as their first (but a refunded top-up, whose commission was taken back).
-- A **renewal** earns at «درصد پورسانت تمدید» — nothing at 0; every other payment at «درصد پورسانت».
+  still counts as their first (but a refunded top-up, whose commission was taken back). Under «فقط خرید و تمدید» it
+  means the first purchase only, and renewals earn every time; a first purchase refunded inside its settlement
+  period leaves the next purchase the first again.
+- A **renewal** earns at «درصد پورسانت تمدید» — nothing at 0; every other payment at «درصد پورسانت», or at the tier
+  while «پورسانت پلکانی» is on, and a renewal at the tier too while «پله روی تمدید هم اعمال شود» is on.
 - **One level**: a referral's referrals earn the referrer nothing.
 
 ## The start gift
@@ -141,15 +164,16 @@ is **not** given later.
 
 ## The page
 
-«فروش › زیرمجموعه‌گیری», in both panels: the program's figures — «معرف‌ها», «زیرمجموعه‌ها», «پورسانت‌های پرداخت‌شده» and
-«جمع پورسانت‌ها» — and four sections, each searchable (the first three sorted from their headers):
+«فروش › زیرمجموعه‌گیری», in both panels: the program's figures — «معرف‌ها», «زیرمجموعه‌ها», «جمع پورسانت آزادشده» and
+«جمع پورسانت در انتظار» — and four sections, each searchable (the first three sorted from their headers):
 
 - **«معرف‌ها»** — the customers who brought others, most first: how many («n نفر» — a link to their referrals), what it
   earned them, their latest referral; «هشدار» beside one an alert stands on, a link to their alerts.
 - **«زیرمجموعه‌ها»** — who brought whom, newest first, with what each one's payments earned their referrer; opened from a
   referrer, it is narrowed to theirs («معرف … ✕»).
 - **«پورسانت‌ها»** — every commission, newest first: the amount and the share it was earned at, who earned it, whose
-  payment it was (a link to the payment) and when. `#12` finds payment 12's commission.
+  payment it was (a link to the payment) and when; one still waiting is marked «در انتظار تسویه», one taken back or
+  cancelled «برگشت خورد». `#12` finds payment 12's commission.
 - **«هشدارها»** — the alerts that stand, newest first: the referrer, why («۱۰ عضویت پشت سر هم با یک لینک», «۲۰ زیرمجموعه
   بدون هیچ خرید»), when, and «رفع هشدار» (asks first). `#12` finds customer 12's. One of the shop's admins on its website
   may clear one too — never one on themselves.

@@ -20,6 +20,7 @@
   --app-link: var(--tg-theme-link-color, #2481cc);
   --app-accent: var(--app-brand, var(--tg-theme-button-color, #2481cc));
   --app-on-accent: var(--app-brand-on, var(--tg-theme-button-text-color, #ffffff));
+  --app-accent-2: color-mix(in srgb, var(--app-accent) 55%, #db2777);
   --app-accent-text: var(--app-brand-text, var(--tg-theme-accent-text-color, var(--app-link)));
   --app-danger: var(--tg-theme-destructive-text-color, #e53935);
   --app-separator: var(--tg-theme-section-separator-color, rgb(0 0 0 / 9%));
@@ -232,5 +233,12 @@
     top: 50%;
     height: max(100%, 44px);
     transform: translateY(-50%);
+  }
+}
+
+/* Vibrant accent: primary surfaces carry the brand gradient with a soft glow, layout untouched. */
+@layer components {
+  .bg-accent {
+    background-image: linear-gradient(135deg, var(--app-accent), var(--app-accent-2));
   }
 }

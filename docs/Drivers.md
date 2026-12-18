@@ -333,6 +333,16 @@ The eleven that exist:
   the panel's own `…/{identifier}/info` (the username under `user`) under the subscription path read off a user's token
   link — four parts at most, each of 15 characters or more; Trojan and Shadowsocks passwords are hashes of the key and
   match no one. A username is 3 to 32 `A-Za-z0-9_.@-`.
+- **Zagros** (`Drivers/Zagros`): `ZagrosClient` (a limited rep's `zgk_…` API key, read+write scope, as the bearer; never
+  the owner's key) and `ZagrosProvider` over `/api/zagros/users` and `/api/zagros/services`. A user is created only
+  through a **service** (`service_id` required, direct inbound grants refused by the panel), so services are the
+  inbounds, `oneInbound: true`, and a second service is sold from a second server entry. Updates are PATCH-shaped
+  `PUT`s; unlimited volume/expiry is `0`, never null. Delete is soft: a deleted user still answers a single read with
+  `status: "deleted"`, which the driver treats as absent, and lists already exclude it. The simultaneous-users value
+  is sent as both `ip_limit` and `device_limit`. A core-sync failure answers 502 and is retryable with the same
+  request; the driver surfaces it, never swallows it. Rotation is `revoke_sub`, reset is the panel's own, presence is
+  `GET /api/zagros/users/onlines`, configs are the user detail's `links` (every core of the service). A limited rep
+  sees only its assigned services and its own users, and the caller-scoped list makes `listClients()` safe for it.
 - **Remnawave** (`Drivers/Remnawave`, 2.1+, 3.x included): `RemnawaveClient` (its NestJS API under `/api`, every answer
   inside `{"response": …}`; an API token made in the panel — an HS256 JWT, `eyJ…` — as the bearer, the one way in:
   Remnawave refuses an admin's own sign-in token for API calls, and its password sign-in wants a browser, so

@@ -6,6 +6,7 @@ namespace App\Modules\Referrals\Services;
 
 use App\Core\Database\Page;
 use App\Core\Database\PageRequest;
+use App\Modules\Referrals\Enums\CommissionStatus;
 use App\Modules\Referrals\Models\ReferralAlert;
 use App\Modules\Referrals\Models\ReferralCommission;
 use App\Modules\Users\Models\User;
@@ -17,9 +18,11 @@ use Illuminate\Support\Carbon;
 /**
  * The admin's view of the referral program («زیرمجموعه‌گیری»): the program's numbers, the customers whose links
  * brought someone (most referrals first), the customers who came through a link (newest first — who brought whom,
- * the first thing to look at when a link brings a crowd), and the commissions paid out (newest first) — each in
- * another order its table's headers ask for (`sort`). Each list is a page with one search box over the customers on
- * either side (the way every directory searches users); the commissions also take a payment's number («#12»).
+ * the first thing to look at when a link brings a crowd), and the commissions (newest first) — each in another
+ * order its table's headers ask for (`sort`). Each list is a page with one search box over the customers on either
+ * side (the way every directory searches users); the commissions also take a payment's number («#12»). What was
+ * earned is what reached a wallet (`released`); what still waits out its settlement period is `pending`, beside
+ * it, and a reversed commission counts in neither — the commissions list alone shows every row, with its standing.
  */
 final class ReferralDirectory
 {
@@ -28,7 +31,7 @@ final class ReferralDirectory
     /**
      * The program's rules and numbers, above the lists — the alerts that stand among them.
      *
-     * @return array{enabled: bool, rate: int, renewal_rate: int, first_only: bool, referrers: int, referred: int, commissions: int, paid: string, alerts: int}
+     * @return array{enabled: bool, rate: int, renewal_rate: int, first_only: bool, tiers_enabled: bool, settlement_days: int, eligible: string, referrers: int, referred: int, commissions: int, paid: string, pending_commissions: int, pending: string, alerts: int}
      */
     public function summary(): array
     {
@@ -37,17 +40,23 @@ final class ReferralDirectory
         $referred = User::query()->whereNotNull('referred_by')->toBase()
             ->selectRaw('COUNT(*) AS referred, COUNT(DISTINCT ' . User::query()->getQuery()->getGrammar()->wrap('referred_by') . ') AS referrers')
             ->first();
-        [$commissions, $paid] = Page::tally(ReferralCommission::query(), 'commission');
+        [$commissions, $paid] = Page::tally(ReferralCommission::query()->where('status', CommissionStatus::Released->value), 'commission');
+        [$pendingCommissions, $pending] = Page::tally(ReferralCommission::query()->where('status', CommissionStatus::Pending->value), 'commission');
 
         return [
             'enabled' => $this->settings->enabled(),
             'rate' => $this->settings->rate(),
             'renewal_rate' => $this->settings->renewalRate(),
             'first_only' => $this->settings->firstOnly(),
+            'tiers_enabled' => $this->settings->tiersEnabled(),
+            'settlement_days' => $this->settings->settlementDays(),
+            'eligible' => $this->settings->eligible()->value,
             'referrers' => (int) ($referred->referrers ?? 0),
             'referred' => (int) ($referred->referred ?? 0),
             'commissions' => $commissions,
             'paid' => $paid,
+            'pending_commissions' => $pendingCommissions,
+            'pending' => $pending,
             'alerts' => ReferralAlert::query()->count(),
         ];
     }
@@ -63,7 +72,8 @@ final class ReferralDirectory
             ->whereHas('referrals')
             ->withCount('referrals')
             ->withMax('referrals', 'created_at')
-            ->addSelect(['earned' => self::earned(ReferralCommission::query())->whereColumn('referral_commissions.referrer_id', 'users.id')])
+            ->addSelect(['earned' => self::earned(ReferralCommission::query(), CommissionStatus::Released)->whereColumn('referral_commissions.referrer_id', 'users.id')])
+            ->addSelect(['pending' => self::earned(ReferralCommission::query(), CommissionStatus::Pending)->whereColumn('referral_commissions.referrer_id', 'users.id')])
             ->addSelect(['open_alerts' => ReferralAlert::query()->selectRaw('COUNT(*)')->whereColumn('referral_alerts.referrer_id', 'users.id')]);
         if ($list->term !== '') {
             User::matching($query, $list->term);
@@ -77,6 +87,7 @@ final class ReferralDirectory
             'status' => $user->status->value,
             'referrals' => (int) $user->getAttribute('referrals_count'),
             'earned' => self::money($user->getAttribute('earned')),
+            'pending' => self::money($user->getAttribute('pending')),
             'last_referral_at' => self::iso($user->getAttribute('referrals_max_created_at')),
             'alerts' => (int) $user->getAttribute('open_alerts'),
         ], $sort);
@@ -115,7 +126,10 @@ final class ReferralDirectory
         $query = User::query()
             ->whereNotNull('referred_by')
             ->with('referrer')
-            ->addSelect(['earned' => self::earned(ReferralCommission::withPayer())
+            ->addSelect(['earned' => self::earned(ReferralCommission::withPayer(), CommissionStatus::Released)
+                ->whereColumn(ReferralCommission::PAYER . '.id', 'users.id')
+                ->whereColumn('referral_commissions.referrer_id', 'users.referred_by')])
+            ->addSelect(['pending' => self::earned(ReferralCommission::withPayer(), CommissionStatus::Pending)
                 ->whereColumn(ReferralCommission::PAYER . '.id', 'users.id')
                 ->whereColumn('referral_commissions.referrer_id', 'users.referred_by')]);
         $referrer = $list->id('referrer');
@@ -134,12 +148,14 @@ final class ReferralDirectory
             'status' => $user->status->value,
             'referrer' => $user->referrer === null ? null : UserDirectory::presentRef($user->referrer),
             'earned' => self::money($user->getAttribute('earned')),
+            'pending' => self::money($user->getAttribute('pending')),
             'joined_at' => $user->created_at?->toIso8601String(),
         ], $sort);
     }
 
     /**
-     * The commissions paid out — newest first, or the largest —: who earned what (whom it was credited to) from whose
+     * The commissions — newest first, or the largest —: who earned what (whom it was credited to, and whether it has
+     * landed, still waits, or was reversed) from whose
      * payment; searched by the customers on either side or a bare payment number, «#12» being the commission of payment
      * 12 alone (the list numbers its rows by their payments).
      */
@@ -170,23 +186,26 @@ final class ReferralDirectory
                 'order' => ['id' => $payment->order->id, 'type' => $payment->order->type->value],
                 'rate' => $commission->rate,
                 'commission' => $commission->commission,
+                'status' => $commission->status->value,
+                'available_at' => $commission->available_at?->toIso8601String(),
+                'released_at' => $commission->released_at?->toIso8601String(),
                 'created_at' => $commission->created_at?->toIso8601String(),
             ];
         }, $sort);
     }
 
     /**
-     * What a row's commissions add up to, beside it (a subquery of a users list): none is 0. The column as the grammar
+     * What a row's commissions of one standing add up to, beside it (a subquery of a users list): none is 0. The column as the grammar
      * names it, with the tables' prefix (DB_PREFIX).
      *
      * @param Builder<ReferralCommission> $commissions
      * @return Builder<ReferralCommission>
      */
-    private static function earned(Builder $commissions): Builder
+    private static function earned(Builder $commissions, CommissionStatus $status): Builder
     {
         $commission = $commissions->getQuery()->getGrammar()->wrap('referral_commissions.commission');
 
-        return $commissions->selectRaw("COALESCE(SUM({$commission}), 0)");
+        return $commissions->where('referral_commissions.status', $status->value)->selectRaw("COALESCE(SUM({$commission}), 0)");
     }
 
     private static function money(mixed $sum): string

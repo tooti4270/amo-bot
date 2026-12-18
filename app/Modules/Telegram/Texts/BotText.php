@@ -374,8 +374,13 @@ enum BotText: string
     case ReferralShare = 'referral_share';
     case ReferralOff = 'referral_off';
     case ReferralJoined = 'referral_joined';
+    case ReferralTermsTier = 'referral_terms_tier';
+    case ReferralTermsSettlement = 'referral_terms_settlement';
+    case ReferralTermsPending = 'referral_terms_pending';
     case ReferralCommission = 'referral_commission';
+    case ReferralCommissionPending = 'referral_commission_pending';
     case ReferralCommissionTakenBack = 'referral_commission_back';
+    case ReferralCommissionReversed = 'referral_commission_reversed';
     case ReferralStartGiftReferrer = 'referral_start_gift_referrer';
     case ReferralStartGiftInvitee = 'referral_start_gift_invitee';
     case ReferralRewarded = 'referral_rewarded';
@@ -539,6 +544,8 @@ enum BotText: string
     case TestUsed = 'test_used';
     case TestUsedUntil = 'test_used_until';
     case TestDailyLimit = 'test_daily_limit';
+    case TestDeviceUsed = 'test_device_used';
+    case TestDeviceRequired = 'test_device_required';
     case TestNoServer = 'test_no_server';
     case TestBuyButton = 'test_buy_button';
     case TestDelivered = 'test_delivered';

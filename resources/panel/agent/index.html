@@ -15,15 +15,17 @@
         base.href = (match ? match[1].replace(/^\/+/, '/') : '/agent') + '/'
         document.head.appendChild(base)
       })()
-      // The saved theme before the first paint (src/lib/theme.tsx keeps it).
+      // The saved theme before the first paint (src/lib/theme.tsx keeps it): nine palettes, navy by default.
       ;(function () {
-        var dark = true
-        try {
-          dark = localStorage.getItem('amobot-panel-theme') !== 'light'
-        } catch (e) {}
+        var themes = { navy: ['#0d1626', 1], purple: ['#1b1038', 1], emerald: ['#071d13', 1], sunset: ['#240d17', 1], slate: ['#131e33', 1], light: ['#f6f8fb', 0], linen: ['#faf6ef', 0], mint: ['#f0fdf9', 0], lavender: ['#faf5ff', 0] }
+        var saved = null
+        try { saved = localStorage.getItem('amobot-panel-theme') } catch (e) {}
+        if (saved === 'dark' || !themes[saved]) saved = 'navy'
+        var dark = themes[saved][1] === 1
         document.documentElement.classList.toggle('dark', dark)
+        document.documentElement.dataset.theme = saved
         document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
-        document.querySelector('meta[name="theme-color"]').content = dark ? '#151515' : '#fcfcfb'
+        document.querySelector('meta[name="theme-color"]').content = themes[saved][0]
       })()
     </script>
     <title>پنل نمایندگی</title>

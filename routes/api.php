@@ -417,6 +417,7 @@ return static function (App $app): void {
         $owner->patch('/servers/{id:[0-9]+}/inbounds/{inbound:[0-9]+}', [ServersController::class, 'updateInbound']);
         $owner->get('/servers/{id:[0-9]+}/test-account', [TestAccountsController::class, 'show']);
         $owner->put('/servers/{id:[0-9]+}/test-account', [TestAccountsController::class, 'update']);
+        $owner->post('/tests/devices/{id:[0-9]+}/exception', [TestAccountsController::class, 'exceptDevice']);
         $owner->get('/servers/{id:[0-9]+}/grants', [ServerGrantsController::class, 'index']);
         $owner->post('/servers/{id:[0-9]+}/grants', [ServerGrantsController::class, 'store']);
         $owner->post('/servers/{id:[0-9]+}/grants/{grant:[0-9]+}/run', [ServerGrantsController::class, 'run']);

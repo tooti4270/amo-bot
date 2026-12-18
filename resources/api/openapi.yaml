@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: AmoBot API
-  version: 0.12.1
+  version: 0.13.0
   description: |
     AmoBot's HTTP API. Every answer is JSON; the panels are static files that render their own pages.
 
@@ -650,6 +650,18 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ServerTestAccountResponse' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/tests/devices/{id}/exception:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/Shop' }]
+    post:
+      summary: "An operator's exception in the trial device ledger (the owner's alone): a phone that already had its free test may take one more, with who allowed it and why kept on its row. A 422 on `reason` when none is given, on `status` when the phone's test was not issued."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/TrialDeviceExceptionRequest' } } } }
+      responses:
+        '200':
+          description: Excepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TrialDeviceExceptionResponse' }
         default: { $ref: '#/components/responses/Error' }
   /api/admin/servers/{id}/grants:
     parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/Shop' }]
@@ -5964,11 +5976,17 @@ components:
       description: "A customer's referral details: who referred them, how many customers they referred, and what that earned them."
       type: object
       additionalProperties: false
-      required: [referrer, referrals, earned]
+      required: [referrer, referrals, earned, pending, buyers, rate, next_tier_buyers, next_tier_rate, buyers_to_next_tier]
       properties:
         referrer: { allOf: [{ $ref: '#/components/schemas/UserRef' }], nullable: true, description: 'The customer whose link brought them; null if none.' }
         referrals: { type: integer, description: 'How many customers their link brought.' }
-        earned: { type: string, description: "The total of the commissions credited to them, in Toman. A commission stays with whoever earned it, even if accounts were merged since." }
+        earned: { type: string, description: "The total of the commissions released to them, in Toman. A commission stays with whoever earned it, even if accounts were merged since." }
+        pending: { type: string, description: 'The total of their commissions still in their settlement period, in Toman.' }
+        buyers: { type: integer, description: 'How many of their referrals bought something with a price and kept it.' }
+        rate: { type: integer, description: 'The percent a purchase earns them now: their tier''s, while the tiers are on.' }
+        next_tier_buyers: { type: integer, nullable: true, description: 'Buying referrals the next tier starts at; null while the tiers are off, or on the top tier.' }
+        next_tier_rate: { type: integer, nullable: true, description: 'The next tier''s percent; null as `next_tier_buyers`.' }
+        buyers_to_next_tier: { type: integer, nullable: true, description: 'How many more buying referrals the next tier takes; null as `next_tier_buyers`.' }
 
     CustomerGroupRow:
       description: "A customer group («گروه»), in the admin's order. A broadcast can target one."
@@ -10921,6 +10939,30 @@ components:
         tests: { type: array, items: { $ref: '#/components/schemas/TestAccountRow' } }
         meta: { $ref: '#/components/schemas/PageMeta' }
 
+    TrialDeviceExceptionRequest:
+      description: "Why a spent phone may take one more free test (`POST /api/admin/tests/devices/{id}/exception`)."
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: { type: string, description: 'Kept on the ledger row with who allowed it.' }
+
+    TrialDeviceExceptionResponse:
+      type: object
+      additionalProperties: false
+      required: [device]
+      properties:
+        device:
+          type: object
+          additionalProperties: false
+          required: [id, status, exception_by, exception_reason, exception_at]
+          properties:
+            id: { type: integer, description: 'The ledger row.' }
+            status: { type: string, enum: [claimed, issued, exception], description: '`exception` once allowed: the next claim takes the row up again.' }
+            exception_by: { type: string, nullable: true }
+            exception_reason: { type: string, nullable: true }
+            exception_at: { type: string, format: date-time, nullable: true }
+
     TestServerRow:
       description: "A server with its test terms (`ServerTestAccount`), and whether it would give a test in this shop now."
       type: object
@@ -11269,7 +11311,7 @@ components:
     BotSettingsData:
       type: object
       additionalProperties: false
-      required: [enabled, phone_required, phone_scope, phone_on_purchase, phone_on_renewal, phone_on_test, phone_on_card, phone_iran_only, join_required, support_contact, support_header, topup_min, topup_presets, topup_random_count, topup_random_min, topup_random_max, topup_random_round, topup_unique_max, wallet_transfer_enabled, wallet_transfer_min, wallet_transfer_max, wallet_transfer_daily, card_protect, card_to_support, receipt_single, qr_enabled, carry_traffic, auto_renew_days, auto_renew_default, extras_enabled, extra_traffic_price, extra_traffic_options, extra_traffic_min, extra_traffic_max, extra_time_price, extra_time_options, extra_time_min, extra_time_max, extra_devices_price, extra_devices_options, extra_devices_min, extra_devices_max, expiry_reminder, expiry_reminder_days, traffic_reminder, traffic_reminder_percent, expired_cleanup, expired_cleanup_hours, test_enabled, test_per_user, test_period_days, test_daily_limit, test_newcomers_only, test_cleanup, test_cleanup_hours, test_unused_days, renew_window_days, renew_window_percent, renew_extend, renew_reset_traffic, renew_reset_time, renew_default_method, transfer_enabled, name_pattern, test_name_pattern, name_random, name_custom, referral_enabled, referral_rate, referral_renewal_rate, referral_first_only, referral_start_referrer, referral_start_invitee, referral_start_when, referral_reward_every, referral_reward_plan_id, referral_alert_burst, referral_alert_minutes, referral_alert_idle, report_purchases, report_renewals, report_tests, report_deletions, report_wallet, report_receipts, report_users, report_errors, report_tickets, report_reviews, report_backups, report_daily, daily_report_time, gift_codes_enabled, wheel_enabled, wheel_cooldown_hours, wheel_buyers_only, wheel_cost, cashback_enabled, lottery_enabled, lottery_time, lottery_winners, lottery_prize, lottery_wallet, lottery_traffic_gb, lottery_days, lottery_plan_id, lottery_entries, lottery_exclude_agents, hold_minutes, agents_without_perks, refund_basis, refund_fee_percent]
+      required: [enabled, phone_required, phone_scope, phone_on_purchase, phone_on_renewal, phone_on_test, phone_on_card, phone_iran_only, join_required, support_contact, support_header, topup_min, topup_presets, topup_random_count, topup_random_min, topup_random_max, topup_random_round, topup_unique_max, wallet_transfer_enabled, wallet_transfer_min, wallet_transfer_max, wallet_transfer_daily, card_protect, card_to_support, receipt_single, qr_enabled, carry_traffic, auto_renew_days, auto_renew_default, extras_enabled, extra_traffic_price, extra_traffic_options, extra_traffic_min, extra_traffic_max, extra_time_price, extra_time_options, extra_time_min, extra_time_max, extra_devices_price, extra_devices_options, extra_devices_min, extra_devices_max, expiry_reminder, expiry_reminder_days, traffic_reminder, traffic_reminder_percent, expired_cleanup, expired_cleanup_hours, test_enabled, test_per_user, test_period_days, test_daily_limit, test_newcomers_only, test_device_required, test_cleanup, test_cleanup_hours, test_unused_days, renew_window_days, renew_window_percent, renew_extend, renew_reset_traffic, renew_reset_time, renew_default_method, transfer_enabled, name_pattern, test_name_pattern, name_random, name_custom, referral_enabled, referral_rate, referral_renewal_rate, referral_first_only, referral_tiers_enabled, referral_tier1_buyers, referral_tier1_rate, referral_tier2_buyers, referral_tier2_rate, referral_tier3_buyers, referral_tier3_rate, referral_tiers_on_renewal, referral_settlement_days, referral_eligible, referral_start_referrer, referral_start_invitee, referral_start_when, referral_reward_every, referral_reward_plan_id, referral_alert_burst, referral_alert_minutes, referral_alert_idle, report_purchases, report_renewals, report_tests, report_deletions, report_wallet, report_receipts, report_users, report_errors, report_tickets, report_reviews, report_backups, report_daily, daily_report_time, gift_codes_enabled, wheel_enabled, wheel_cooldown_hours, wheel_buyers_only, wheel_cost, cashback_enabled, lottery_enabled, lottery_time, lottery_winners, lottery_prize, lottery_wallet, lottery_traffic_gb, lottery_days, lottery_plan_id, lottery_entries, lottery_exclude_agents, hold_minutes, agents_without_perks, refund_basis, refund_fee_percent]
       properties:
         refund_basis: { allOf: [{ $ref: '#/components/schemas/RefundBasis' }], description: "«بازگشت وجه»: what of a service support deletes is left to give back to its customer's wallet, of what was paid for its current period — the less of the traffic and the time left (`both`, the default), or one of them alone (`GET /subscriptions/{id}/refund-quote`)." }
         refund_fee_percent: { type: integer, description: "«کسر کارمزد (٪)»: the percent taken off what a delete would give back, 0 to 100; 0 by default." }
@@ -11334,6 +11376,7 @@ components:
         test_period_days: { type: integer, description: 'The window `test_per_user` counts over, in days; 0 for good.' }
         test_daily_limit: { type: integer, description: "The most tests the shop gives in one day of its time zone; 0 for no cap." }
         test_newcomers_only: { type: boolean, description: 'Only customers who never bought a service with a price can take one.' }
+        test_device_required: { type: boolean, description: 'A free test needs a device: only a channel that brings one (the app, `POST /test-account` with `device_id`) gives a test, one a phone for good across every shop and account; the bot and the website refuse. Off by default: they give as they always did, and the device ledger holds only where a device came.' }
         test_cleanup: { type: boolean, description: 'Tests that ended are removed from their panels by themselves (checked every 15 minutes by default, «زمان‌بندی کارها»). A removed test still counts in the quota.' }
         test_cleanup_hours: { type: integer, description: 'How many hours an ended test is kept before it is removed; 0 at once.' }
         test_unused_days: { type: integer, description: "While `test_cleanup` is on, after how many days a test that never connected is removed (its hours wait for the first connection); 0 never." }
@@ -11358,6 +11401,16 @@ components:
         referral_rate: { type: integer }
         referral_renewal_rate: { type: integer, description: "The percent a referred customer's renewal earns instead (0: renewals earn nothing)." }
         referral_first_only: { type: boolean, description: Only the first payment of each referred customer earns a commission. }
+        referral_tiers_enabled: { type: boolean, description: "«پورسانت پلکانی»: the commission percent climbs with the referrer's buying referrals (the three tiers below) instead of `referral_rate`. Off by default; the tiers' sample thresholds and rates (10% below 5 buyers, 14% from 5, 18% from 20) only take effect while it is on." }
+        referral_tier1_buyers: { type: integer, description: 'Buying referrals the first tier starts at; 0 to 100000.' }
+        referral_tier1_rate: { type: integer, description: 'Percent, 0 to 100, from `referral_tier1_buyers` buyers.' }
+        referral_tier2_buyers: { type: integer, description: 'Buying referrals the second tier starts at; not below the first tier.' }
+        referral_tier2_rate: { type: integer, description: 'Percent, 0 to 100, from `referral_tier2_buyers` buyers.' }
+        referral_tier3_buyers: { type: integer, description: 'Buying referrals the third tier starts at; not below the second tier.' }
+        referral_tier3_rate: { type: integer, description: 'Percent, 0 to 100, from `referral_tier3_buyers` buyers.' }
+        referral_tiers_on_renewal: { type: boolean, description: 'While the tiers are on, a renewal earns at the referrer''s tier too, instead of `referral_renewal_rate`.' }
+        referral_settlement_days: { type: integer, description: '«دوره تسویه پورسانت»: days a commission waits pending before it reaches the referrer''s wallet; 0 (the default) at once. A refund inside the wait cancels it without touching the wallet.' }
+        referral_eligible: { $ref: '#/components/schemas/ReferralEligible' }
         referral_start_referrer: { type: string, description: "«هدیه شروع»: Toman added to the referrer's wallet for each new customer their link brings (0: none)." }
         referral_start_invitee: { type: string, description: "Toman added to the new customer's own wallet (0: none)." }
         referral_start_when: { $ref: '#/components/schemas/ReferralStartTrigger' }
@@ -11688,13 +11741,14 @@ components:
       description: "«اکانت تست رایگان»: the switch, the quota and the clean-up. Every refusal is returned at once, under its field."
       type: object
       additionalProperties: false
-      required: [test_enabled, test_per_user, test_period_days, test_daily_limit, test_newcomers_only, test_cleanup, test_cleanup_hours, test_unused_days]
+      required: [test_enabled, test_per_user, test_period_days, test_daily_limit, test_newcomers_only, test_device_required, test_cleanup, test_cleanup_hours, test_unused_days]
       properties:
         test_enabled: { type: boolean }
         test_per_user: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: '1 to 100.' }
         test_period_days: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: '0 to 365; 0 for good.' }
         test_daily_limit: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: '0 to 100,000; 0 for no cap.' }
         test_newcomers_only: { type: boolean }
+        test_device_required: { type: boolean }
         test_cleanup: { type: boolean }
         test_cleanup_hours: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: '0 to 720.' }
         test_unused_days: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: '0 to 365; 0 never.' }
@@ -11960,12 +12014,22 @@ components:
     BotReferralSettingsRequest:
       type: object
       additionalProperties: false
-      required: [referral_enabled, referral_rate, referral_renewal_rate, referral_first_only, referral_start_referrer, referral_start_invitee, referral_start_when, referral_reward_every, referral_reward_plan_id, referral_alert_burst, referral_alert_minutes, referral_alert_idle]
+      required: [referral_enabled, referral_rate, referral_renewal_rate, referral_first_only, referral_tiers_enabled, referral_tier1_buyers, referral_tier1_rate, referral_tier2_buyers, referral_tier2_rate, referral_tier3_buyers, referral_tier3_rate, referral_tiers_on_renewal, referral_settlement_days, referral_eligible, referral_start_referrer, referral_start_invitee, referral_start_when, referral_reward_every, referral_reward_plan_id, referral_alert_burst, referral_alert_minutes, referral_alert_idle]
       properties:
         referral_enabled: { type: boolean }
         referral_rate: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: 'Percent, 1 to 100.' }
         referral_renewal_rate: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: 'Percent, 0 to 100: what a renewal earns instead of `referral_rate`.' }
         referral_first_only: { type: boolean }
+        referral_tiers_enabled: { type: boolean }
+        referral_tier1_buyers: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: '0 to 100000 buying referrals.' }
+        referral_tier1_rate: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: 'Percent, 0 to 100.' }
+        referral_tier2_buyers: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: '0 to 100000, not below `referral_tier1_buyers`.' }
+        referral_tier2_rate: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: 'Percent, 0 to 100.' }
+        referral_tier3_buyers: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: '0 to 100000, not below `referral_tier2_buyers`.' }
+        referral_tier3_rate: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: 'Percent, 0 to 100.' }
+        referral_tiers_on_renewal: { type: boolean }
+        referral_settlement_days: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: '0 to 365 days; 0 releases a commission at once.' }
+        referral_eligible: { $ref: '#/components/schemas/ReferralEligible' }
         referral_start_referrer: { allOf: [{ $ref: '#/components/schemas/AmountInput' }], description: 'Whole Toman, 0 to 10,000,000.' }
         referral_start_invitee: { allOf: [{ $ref: '#/components/schemas/AmountInput' }], description: 'Whole Toman, 0 to 10,000,000.' }
         referral_start_when: { $ref: '#/components/schemas/ReferralStartTrigger' }
@@ -11974,6 +12038,16 @@ components:
         referral_alert_burst: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: '0 to 10000; 0 turns this alert off.' }
         referral_alert_minutes: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: '1 to 10080 minutes (a week).' }
         referral_alert_idle: { allOf: [{ $ref: '#/components/schemas/WholeNumberInput' }], description: '0 to 100000; 0 turns this alert off.' }
+
+    ReferralEligible:
+      description: "Which payments earn a referral commission: `all_money_in` (the default) — every payment that is not from the wallet, whatever it bought, a wallet purchase's money having been counted when the wallet was charged —, or `purchase_renewal` — only a purchase and a renewal earn, paid any way (the wallet too), and a top-up and the extras earn nothing. With `referral_first_only`, the second means the first purchase; a renewal always earns."
+      type: string
+      enum: [all_money_in, purchase_renewal]
+
+    ReferralCommissionStatus:
+      description: "Where a commission stands: `pending` while its settlement period runs, not in the wallet yet; `released` in the wallet; `reversed` taken back by its payment's refund — out of the wallet, or cancelled while pending — and counted in no earnings figure."
+      type: string
+      enum: [pending, released, reversed]
 
     ReferralStartTrigger:
       description: "When the referral start gift («هدیه شروع») is paid: when the new customer `join`s through the link, or when their first `purchase` is paid (by any method, but never a free service)."
@@ -12122,16 +12196,21 @@ components:
       description: "The referral program's settings and numbers."
       type: object
       additionalProperties: false
-      required: [enabled, rate, renewal_rate, first_only, referrers, referred, commissions, paid, alerts]
+      required: [enabled, rate, renewal_rate, first_only, tiers_enabled, settlement_days, eligible, referrers, referred, commissions, paid, pending_commissions, pending, alerts]
       properties:
         enabled: { type: boolean }
         rate: { type: integer }
         renewal_rate: { type: integer, description: "The rate for renewals, used instead of `rate`; 0: renewals earn nothing." }
         first_only: { type: boolean }
+        tiers_enabled: { type: boolean, description: 'The commission percent climbs with buying referrals.' }
+        settlement_days: { type: integer, description: 'Days a commission waits pending; 0 at once.' }
+        eligible: { $ref: '#/components/schemas/ReferralEligible' }
         referrers: { type: integer, description: Customers whose link brought someone. }
         referred: { type: integer, description: Customers who joined through a link. }
-        commissions: { type: integer }
-        paid: { type: string, description: 'The total paid out, in Toman.' }
+        commissions: { type: integer, description: 'Commissions released into wallets.' }
+        paid: { type: string, description: 'The total released, in Toman.' }
+        pending_commissions: { type: integer, description: 'Commissions still in their settlement period.' }
+        pending: { type: string, description: 'The total still pending, in Toman.' }
         alerts: { type: integer, description: "Open alerts on referrers (`GET /referrals/alerts`). Their start gifts and plan rewards are withheld until support clears each alert." }
 
     ReferralSummaryResponse:
@@ -12145,13 +12224,14 @@ components:
       description: A customer whose link brought someone.
       type: object
       additionalProperties: false
-      required: [id, user, status, referrals, earned, last_referral_at, alerts]
+      required: [id, user, status, referrals, earned, pending, last_referral_at, alerts]
       properties:
         id: { type: integer, description: "The customer's id." }
         user: { $ref: '#/components/schemas/UserRef' }
         status: { $ref: '#/components/schemas/UserStatus' }
         referrals: { type: integer }
-        earned: { type: string, description: "The total of the commissions credited to them." }
+        earned: { type: string, description: "The total of the commissions released to them." }
+        pending: { type: string, description: "The total of their commissions still in their settlement period." }
         last_referral_at: { type: string, format: date-time, nullable: true }
         alerts: { type: integer, description: 'Open alerts on them (0: none). Their start gifts and plan rewards are withheld meanwhile.' }
 
@@ -12159,20 +12239,21 @@ components:
       description: "A customer who joined through someone's link."
       type: object
       additionalProperties: false
-      required: [id, user, status, referrer, earned, joined_at]
+      required: [id, user, status, referrer, earned, pending, joined_at]
       properties:
         id: { type: integer, description: "The customer's id." }
         user: { $ref: '#/components/schemas/UserRef' }
         status: { $ref: '#/components/schemas/UserStatus' }
         referrer: { allOf: [{ $ref: '#/components/schemas/UserRef' }], nullable: true }
-        earned: { type: string, description: "What this customer's payments earned their current referrer (the commissions credited to that referrer)." }
+        earned: { type: string, description: "What this customer's payments earned their current referrer and reached their wallet (the commissions released to that referrer)." }
+        pending: { type: string, description: "What this customer's payments earned their current referrer that still waits in its settlement period." }
         joined_at: { type: string, format: date-time, nullable: true }
 
     ReferralCommissionRow:
-      description: A referral commission paid out.
+      description: A referral commission, with where it stands.
       type: object
       additionalProperties: false
-      required: [id, referrer, customer, payment, order, rate, commission, created_at]
+      required: [id, referrer, customer, payment, order, rate, commission, status, available_at, released_at, created_at]
       properties:
         id: { type: integer }
         referrer: { allOf: [{ $ref: '#/components/schemas/UserRef' }], description: 'Who it was credited to, as recorded when it was earned.' }
@@ -12193,6 +12274,9 @@ components:
             type: { $ref: '#/components/schemas/OrderType' }
         rate: { type: integer, description: The percent in force at the time. }
         commission: { type: string }
+        status: { $ref: '#/components/schemas/ReferralCommissionStatus' }
+        available_at: { type: string, format: date-time, nullable: true, description: 'When a pending commission may be released; null on rows from before the settlement period.' }
+        released_at: { type: string, format: date-time, nullable: true, description: 'When it reached the wallet; null while pending, and on rows from before the settlement period.' }
         created_at: { type: string, format: date-time, nullable: true }
 
     ReferrerSort:
@@ -14172,6 +14256,9 @@ components:
       required: [server_id]
       properties:
         server_id: { type: integer, description: 'One of `GET /test-account`''s offers.' }
+        device_id: { type: string, description: 'The phone asking, as the app knows it: held to one free test a phone for good, across every shop and account (kept only as its HMAC). Absent is no device — the website —, which takes a test only while the shop does not require one (`test_device_required`).' }
+        device_model: { type: string, description: 'The phone''s model, for support, beside `device_id`.' }
+        attestation: { type: string, enum: [play_integrity, app_attest, none, failed], description: 'What the channel reports of its attestation check of the phone, beside `device_id`; anything else is kept as `none`. The shop verifies no attestation itself.' }
 
     StoreWheelSlice:
       description: "A slice of the lucky wheel: its words and what kind of prize it is."
@@ -15048,12 +15135,19 @@ components:
       description: "The customer's referral details."
       type: object
       additionalProperties: false
-      required: [enabled, rate, renewal_rate, first_only, start_gift, reward, code, bot_link, invited, earned, rewards]
+      required: [enabled, rate, renewal_rate, first_only, tiers_enabled, buyers, next_tier_buyers, next_tier_rate, buyers_to_next_tier, settlement_days, eligible, start_gift, reward, code, bot_link, invited, earned, pending, rewards]
       properties:
         enabled: { type: boolean, description: 'The program is on: each new customer their code brings earns them a share of that customer''s payments.' }
-        rate: { type: integer, description: 'The share, in percent.' }
-        renewal_rate: { type: integer, description: "The share for renewals, in percent, used instead of `rate`; 0: renewals earn nothing." }
-        first_only: { type: boolean, description: "Only each referred customer's first payment earns a share." }
+        rate: { type: integer, description: 'The share a purchase earns them now, in percent: their tier''s, while the tiers are on.' }
+        renewal_rate: { type: integer, description: "The share for renewals, in percent, used instead of `rate` unless the tiers cover renewals too; 0: renewals earn nothing." }
+        first_only: { type: boolean, description: "Only each referred customer's first payment earns a share (the first purchase, under `purchase_renewal`)." }
+        tiers_enabled: { type: boolean, description: 'The share climbs with their buying referrals.' }
+        buyers: { type: integer, description: 'How many of their referrals bought something with a price and kept it.' }
+        next_tier_buyers: { type: integer, nullable: true, description: 'Buying referrals the next tier starts at; null while the tiers are off, or on the top tier.' }
+        next_tier_rate: { type: integer, nullable: true, description: 'The next tier''s percent; null as `next_tier_buyers`.' }
+        buyers_to_next_tier: { type: integer, nullable: true, description: 'How many more buying referrals the next tier takes; null as `next_tier_buyers`.' }
+        settlement_days: { type: integer, description: 'Days a commission waits pending before it reaches their wallet; 0 at once.' }
+        eligible: { $ref: '#/components/schemas/ReferralEligible' }
         start_gift:
           type: object
           nullable: true
@@ -15076,13 +15170,14 @@ components:
         code: { type: string, description: 'Their invite code, which sign-ins accept as `referral_code` (the site can build its own invite link with it).' }
         bot_link: { type: string, nullable: true, description: "The bot's invite link with their code (https://t.me/<bot>?start=ref_<code>); null while the bot's username is unknown." }
         invited: { type: integer, description: 'How many customers their code brought.' }
-        earned: { type: string, description: 'The total of the commissions credited to them, in Toman.' }
+        earned: { type: string, description: 'The total of the commissions released to them, in Toman.' }
+        pending: { type: string, description: 'The total of their commissions still in their settlement period, in Toman.' }
         rewards: { type: integer, description: 'How many free services they got for their invitations («جایزه دعوت»).' }
 
     StoreNoticeType:
-      description: "The kind of notice; one for each message the bot sends a customer on its own. Payments: approved (the service delivered or the wallet charged, or the delivery failed and support will finish it), an online payment that came in once its order had closed (its money put in the wallet), one held for support once its order had closed — an answer support must check (not to pay again; never one opened under a merchant code or key changed since, nor one its gateway gives the money back on), receipt rejected, order cancelled by support, payment refunded to the wallet, wallet top-up refunded, payment reminder. «انتقال موجودی»: money they sent another customer from their wallet (kept here whichever door they used; in Telegram only when they sent it from the website), money another customer sent them. Services: switched off, back on, deleted, moved (with its new link), given away by support («انتقال سرویس», to its previous owner) or received from another customer (to its new one), given days or traffic; reminders («یادآوری») of a service ending soon or running low on traffic; auto-renewal («تمدید خودکار») done, short of money, or paid but not delivered. Referrals: a new customer joined through their link, a commission, a commission taken back (the wallet top-up that earned it refunded), a start gift («هدیه شروع», for the referrer or the new customer), a free service for invitations («جایزه دعوت»). Agency: request approved or rejected, agency changed or ended, the bot's traffic too low for an order. Account security: two-factor sign-in turned off (by support or by them) or on, a way in added or removed, a password set, another account merged into it, the second step locked after failed codes, emailed codes locked after failures (these go to every channel they have: Telegram and email). Tickets: support's answer, and closing. Rewards: moved up a loyalty tier («سطح وفاداری»), cashback earned («کش‌بک»), won the nightly draw («قرعه‌کشی شبانه»). Support: a message support wrote by hand («ارسال پیام»)."
+      description: "The kind of notice; one for each message the bot sends a customer on its own. Payments: approved (the service delivered or the wallet charged, or the delivery failed and support will finish it), an online payment that came in once its order had closed (its money put in the wallet), one held for support once its order had closed — an answer support must check (not to pay again; never one opened under a merchant code or key changed since, nor one its gateway gives the money back on), receipt rejected, order cancelled by support, payment refunded to the wallet, wallet top-up refunded, payment reminder. «انتقال موجودی»: money they sent another customer from their wallet (kept here whichever door they used; in Telegram only when they sent it from the website), money another customer sent them. Services: switched off, back on, deleted, moved (with its new link), given away by support («انتقال سرویس», to its previous owner) or received from another customer (to its new one), given days or traffic; reminders («یادآوری») of a service ending soon or running low on traffic; auto-renewal («تمدید خودکار») done, short of money, or paid but not delivered. Referrals: a new customer joined through their link, a commission landed in their wallet, a commission waiting out its settlement period, a commission taken back out of their wallet (the payment that earned it refunded), a waiting commission cancelled by its payment's refund, a start gift («هدیه شروع», for the referrer or the new customer), a free service for invitations («جایزه دعوت»). Agency: request approved or rejected, agency changed or ended, the bot's traffic too low for an order. Account security: two-factor sign-in turned off (by support or by them) or on, a way in added or removed, a password set, another account merged into it, the second step locked after failed codes, emailed codes locked after failures (these go to every channel they have: Telegram and email). Tickets: support's answer, and closing. Rewards: moved up a loyalty tier («سطح وفاداری»), cashback earned («کش‌بک»), won the nightly draw («قرعه‌کشی شبانه»). Support: a message support wrote by hand («ارسال پیام»)."
       type: string
-      enum: [payment_settled, payment_credited, payment_held, payment_rejected, order_cancelled, payment_refunded, topup_refunded, wallet_sent, wallet_received, payment_reminder, service_disabled, service_enabled, service_deleted, service_moved, service_transferred, service_received, service_granted, expiry_reminder, traffic_reminder, auto_renewed, auto_renew_short, renewal_failed, referral_joined, referral_commission, referral_commission_back, referral_start_gift, referral_reward, agency_approved, agency_rejected, agency_changed, agency_revoked, agency_traffic_short, agency_expiring, agency_minimum_short, agency_suspended, agency_resumed, agency_renewed, agency_renewal_rejected, two_factor_disabled, way_in_added, way_in_removed, password_changed, two_factor_enabled, account_merged, second_step_locked, email_codes_failed, ticket_answered, ticket_closed, loyalty_tier_up, cashback_earned, lottery_won, support_message]
+      enum: [payment_settled, payment_credited, payment_held, payment_rejected, order_cancelled, payment_refunded, topup_refunded, wallet_sent, wallet_received, payment_reminder, service_disabled, service_enabled, service_deleted, service_moved, service_transferred, service_received, service_granted, expiry_reminder, traffic_reminder, auto_renewed, auto_renew_short, renewal_failed, referral_joined, referral_commission, referral_commission_pending, referral_commission_back, referral_commission_reversed, referral_start_gift, referral_reward, agency_approved, agency_rejected, agency_changed, agency_revoked, agency_traffic_short, agency_expiring, agency_minimum_short, agency_suspended, agency_resumed, agency_renewed, agency_renewal_rejected, two_factor_disabled, way_in_added, way_in_removed, password_changed, two_factor_enabled, account_merged, second_step_locked, email_codes_failed, ticket_answered, ticket_closed, loyalty_tier_up, cashback_earned, lottery_won, support_message]
 
     StoreNotification:
       description: "A notification the bot sent the customer, with the same text as the Telegram message (sent, or that would have been sent)."

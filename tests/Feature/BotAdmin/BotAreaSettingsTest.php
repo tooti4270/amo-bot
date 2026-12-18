@@ -231,19 +231,19 @@ final class BotAreaSettingsTest extends BotTestCase
         $this->inlineStartMenu();
 
         $this->send($this->tap(Nav::to('bsf', 'e', 0, 1), chat: self::OWNER));
-        $this->send($this->tap(Nav::to('bsf', 'e', 8), chat: self::OWNER));
+        $this->send($this->tap(Nav::to('bsf', 'e', 18), chat: self::OWNER));
         $this->send($this->message('3', chat: self::OWNER));
         self::assertSame(0, $this->settings()['referral_reward_every'], 'a count with no plan: refused');
         self::assertStringContainsString('پلن جایزه را انتخاب کنید', $this->said()[0]);
 
-        $this->send($this->tap(Nav::to('bsf', 'e', 7), chat: self::OWNER));
-        self::assertContains(Nav::to('bsf', 'pk', 7, $plan->id), $this->buttons());
-        $this->send($this->tap(Nav::to('bsf', 'pk', 7, $plan->id), chat: self::OWNER));
+        $this->send($this->tap(Nav::to('bsf', 'e', 17), chat: self::OWNER));
+        self::assertContains(Nav::to('bsf', 'pk', 17, $plan->id), $this->buttons());
+        $this->send($this->tap(Nav::to('bsf', 'pk', 17, $plan->id), chat: self::OWNER));
         self::assertSame($plan->id, $this->settings()['referral_reward_plan_id']);
         self::assertStringContainsString('جایزه ماهانه', $this->said()[0], 'the plan by its name');
         self::assertStringContainsString('دکمه «زیرمجموعه‌گیری» در منوی ربات نیست', $this->said()[0], 'a program with no way to it on the menu is warned of');
 
-        $this->send($this->tap(Nav::to('bsf', 'e', 8), chat: self::OWNER));
+        $this->send($this->tap(Nav::to('bsf', 'e', 18), chat: self::OWNER));
         $this->send($this->message('3', chat: self::OWNER));
         self::assertSame(3, $this->settings()['referral_reward_every']);
     }

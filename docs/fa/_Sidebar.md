@@ -30,6 +30,7 @@
   - [سطوح وفاداری، کش‌بک و قرعه‌کشی](Loyalty-Cashback-And-Draws.md)
   - [کدهای هدیه و گردونه شانس](Gift-Codes-And-Lucky-Wheel.md)
   - [زیرمجموعه‌گیری](Referrals.md)
+  - [طراحی هم‌ترازی زاگروس](Zagros-Parity-Design.md)
   - [نمایندگی](Agency.md)
   - [ارسال همگانی](Broadcasts.md)
   - [گروه گزارش‌ها](Telegram-Group.md)

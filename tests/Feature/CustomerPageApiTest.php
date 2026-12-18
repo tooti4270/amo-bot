@@ -44,7 +44,7 @@ final class CustomerPageApiTest extends HttpTestCase
         self::assertNull($page['agency'], 'a customer who is no agent has no agency');
 
         $referrers = $this->decode($this->get("/api/admin/users/{$reza->id}"))['referral'];
-        self::assertSame(['referrer' => null, 'referrals' => 1, 'earned' => '0.00'], $referrers, 'one link brought them, and nobody brought them');
+        self::assertSame(['referrer' => null, 'referrals' => 1, 'earned' => '0.00', 'pending' => '0.00', 'buyers' => 0, 'rate' => 10, 'next_tier_buyers' => null, 'next_tier_rate' => null, 'buyers_to_next_tier' => null], $referrers, 'one link brought them, and nobody brought them');
         self::assertSame(404, $this->get('/api/admin/users/999999')->getStatusCode());
     }
 

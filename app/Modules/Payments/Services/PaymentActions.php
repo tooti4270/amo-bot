@@ -26,6 +26,7 @@ use App\Modules\Payments\Exceptions\GatewayUnavailableException;
 use App\Modules\Payments\Exceptions\RefundRefusedException;
 use App\Modules\Payments\GatewayRegistry;
 use App\Modules\Payments\Models\Payment;
+use App\Modules\Referrals\Enums\CommissionStatus;
 use App\Modules\Referrals\Services\ReferralService;
 use App\Support\Money;
 use App\Support\Persian;
@@ -201,9 +202,11 @@ final class PaymentActions
      * Gives a paid payment back and tells the customer: what a delivered order gave a service goes first — a purchase's
      * service off its panel and the shop, a renewal's or an extra's term and traffic (RefundedOrders) —, then the money
      * (PaymentService::refund()), only while the order is in the state it was judged by: one delivered meanwhile is
-     * refused, never refunded with what it gave. A top-up's refund takes back the commission it earned the customer's
-     * referrer, and the referrer is told (ReferralService::refundTakesBack(); one they spent refuses the refund, nothing
-     * taken); any other refund's money stays in the shop, and its commission stands. An admin never refunds their own.
+     * refused, never refunded with what it gave. The commission the payment earned the customer's referrer is reversed
+     * where ReferralService::refundReverses() says — a pending one cancelled, a released one taken back out of the
+     * referrer's wallet (one they spent refuses the refund, nothing taken) — and the referrer is told; at the defaults
+     * only a top-up's is, any other refund's money staying in the shop, its commission standing. An admin never
+     * refunds their own.
      * An order part of which a prorated refund gave back when support deleted its service is refused (PRORATED), and so is
      * every other order of a service deleted with one (CLOSED_WITH_SERVICE: settled at a share of nothing); one whose
      * service support deleted without one is refunded in full, as before.
@@ -211,7 +214,7 @@ final class PaymentActions
      * @throws ActorRefusedException 403 their own payment
      * @throws ValidationException 422 on `status`
      * @throws RefundRefusedException what the order put in the shop is no longer there, its service cannot go, or the
-     *                                referrer spent a top-up's commission
+     *                                referrer spent a released commission it takes back
      * @throws DomainRuleException the service's change refused (busy, too many panel operations): nothing refunded
      */
     public function refund(Payment $payment, Actor $actor, ?string $note): Payment
@@ -221,9 +224,9 @@ final class PaymentActions
         if ($actor->is($order->user_id)) {
             throw ActorRefusedException::ownPayment();
         }
-        // Read before the refund deletes it, for the notice: a top-up has no service to take back first, so the refund's
-        // own transaction is where a commission spent refuses it.
-        $commission = ReferralService::refundTakesBack($order) ? $this->referrals->commissionOf($payment) : null;
+        // Read before the refund, for the notice: which commission there is, and whose. Whether it reverses is read
+        // off the row after — a settlement landing meanwhile changes a waiting one into a taken-back one.
+        $commission = $this->referrals->commissionOf($payment);
         $state = $order->status;
         $removed = $state === OrderStatus::Fulfilled ? $this->refunded->takeBack($order, $actor) : null;
         // Under the order's lock, which a service's delete marks the orders it counted under (RefundQuotes::held()): a
@@ -240,7 +243,7 @@ final class PaymentActions
             throw ValidationException::on('status', self::DECIDED_MEANWHILE);
         }
         $this->notifier->paymentRefunded($payment, $removed);
-        if ($commission !== null) {
+        if ($commission !== null && $commission->refresh()->status === CommissionStatus::Reversed) {
             $this->notifier->commissionTakenBack($commission);
         }
 
